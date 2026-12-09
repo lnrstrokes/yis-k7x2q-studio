@@ -1,43 +1,57 @@
-const VERSION = 'yis-v6';
+const VERSION = 'yis-v8';
 const LOCAL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
-self.addEventListener('install', e => {
+self.addEventListener('install', function(e) {
   e.waitUntil(
-    caches.open(VERSION).then(cache => cache.addAll(LOCAL))
-    .then(() => self.skipWaiting())
+    caches.open(VERSION).then(function(cache) {
+      return cache.addAll(LOCAL);
+    }).then(function() {
+      return self.skipWaiting();
+    })
   );
 });
 
-self.addEventListener('activate', e => {
+self.addEventListener('activate', function(e) {
   e.waitUntil(
-    caches.keys().then(keys => 
-      Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys().then(function(keys) {
+      return Promise.all(
+        keys.filter(function(k) { return k !== VERSION; })
+            .map(function(k) { return caches.delete(k); })
+      );
+    }).then(function() {
+      return self.clients.claim();
+    })
   );
 });
 
-self.addEventListener('fetch', e => {
-  const r = e.request;
-  const u = new URL(r.url);
+self.addEventListener('fetch', function(e) {
+  var r = e.request;
+  var u = new URL(r.url);
   if (r.method !== 'GET') return;
 
   if (u.origin === location.origin) {
     e.respondWith(
-      fetch(r).then(res => {
-        const cp = res.clone();
-        caches.open(VERSION).then(c => c.put(r, cp));
+      fetch(r).then(function(res) {
+        var cp = res.clone();
+        caches.open(VERSION).then(function(c) { c.put(r, cp); });
         return res;
-      }).catch(() => caches.match(r).then(m => m || caches.match('index.html')))
+      }).catch(function() {
+        return caches.match(r).then(function(m) {
+          return m || caches.match('index.html');
+        });
+      })
     );
   } else if (u.hostname === 'cdnjs.cloudflare.com') {
     e.respondWith(
-      caches.match(r).then(m => m || fetch(r).then(res => {
-        if (res.ok) {
-          const cp = res.clone();
-          caches.open(VERSION).then(c => c.put(r, cp));
-        }
-        return res;
-      }))
+      caches.match(r).then(function(m) {
+        return m || fetch(r).then(function(res) {
+          if (res.ok) {
+            var cp = res.clone();
+            caches.open(VERSION).then(function(c) { c.put(r, cp); });
+          }
+          return res;
+        });
+      })
     );
   }
 });
