@@ -9,14 +9,15 @@
  *   POST action "replace"  -> write header + rows to a sheet (clears it first)
  *   POST action "append"   -> add rows to a sheet (no header row)
  *   POST action "addbuyer" -> store a buyer hash + tier in the "buyers" tab
+ *   GET  action "auth&key=SECRET" -> JSONP: {ok:true} if the SECRET matches
  *   GET  action "counts"   -> JSONP: row counts for T1/T2/T3 (header excluded)
- *   GET  action "sheet_count&sheet=NAME" -> JSONP: row count for one sheet
  *   GET  action "tier&h=HASH" -> JSONP: {tier:n} for a buyer hash (0 if none)
  *   GET  action "health"   -> JSONP: {ok:true, brand:...}
  *
  * POST always needs the right SECRET in field "key". The reply is plain text:
  * "ok" for a write, "denied" for a wrong SECRET, "error: ..." for other faults.
- * A wrong-key probe therefore returns "denied" no matter which action is used.
+ * The Studio tests the SECRET with GET action "auth" before it sends rows,
+ * so a wrong SECRET stops the push at once, with no rows sent.
  *
  * ============================= DEPLOY =============================
  * 1. Open script.google.com, open the project behind your /exec URL.
@@ -92,7 +93,7 @@ function countRows_(name) {
   return last > 0 ? last - 1 : 0;   // subtract the header row
 }
 
-// ---- GET: counts, sheet_count, tier, health ------------------------
+// ---- GET: auth, counts, tier, health -------------------------------
 function doGet(e) {
   try {
     var p = (e && e.parameter) || {};
@@ -109,14 +110,17 @@ function doGet(e) {
       }, cb);
     }
 
+    if (action === 'auth') {
+      if (!secretReady_()) return reply_({ ok: false, error: 'SECRET is not set in Apps Script — set the SECRET line near the top of the script' }, cb);
+      if (!okKey_(p.key)) return reply_({ ok: false, error: 'denied' }, cb);
+      try { ss_(); } catch (err) { return reply_({ ok: false, error: String(err) }, cb); }
+      return reply_({ ok: true }, cb);
+    }
+
     if (action === 'counts') {
       var out = {};
       TABS.forEach(function (t) { out[t] = countRows_(t); });
       return reply_(out, cb);
-    }
-
-    if (action === 'sheet_count') {
-      return reply_({ sheet: String(p.sheet || ''), count: countRows_(String(p.sheet || '')) }, cb);
     }
 
     if (action === 'tier') {

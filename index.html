@@ -259,24 +259,22 @@ function jsonp(u){return new Promise((res,rej)=>{const cb='ci'+Math.random().toS
  window[cb]=d=>{done();res(d)};s.onerror=()=>{done();rej(new Error('blocked — deployment must be "Anyone" and a NEW VERSION after edits'))};
  t=setTimeout(()=>{done();rej(new Error('timeout'))},9000);s.src=u+(u.includes('?')?'&':'?')+'cb='+cb;document.head.appendChild(s)})}
 const post=body=>fetch(bridge(),{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
-/* The sheet bridge replies in plain text, not JSONP, when a request is wrong. readBridge() turns that text into a clear message. A push uses fetch with mode no-cors, so the reply cannot be read. okText() probes the bridge with a wrong SECRET on purpose: the bridge answers denied for a wrong SECRET, so a bad SECRET is caught before any rows are sent. */
-const bridgeErr=t=>{const s=String(t||'').trim().toLowerCase();if(s.includes('denied')||s.includes('bad secret')||s.includes('wrong secret')||s.includes('unauthorized')||s.includes('invalid secret'))return 'bridge denied the SECRET — check the Bridge SECRET matches the script, and check you published a new version';if(s.includes('unknown action'))return 'bridge does not know this action — check you published a new version of the Apps Script (see apps-script-bridge.gs)';if(s.includes('not valid json'))return 'bridge could not read the request — this is fixed in apps-script-bridge.gs';return s?s.split('\n')[0].slice(0,180):'bridge gave an empty reply'};
-const readBridge=async u=>{try{const r=await fetch(u);return await r.text()}catch(e){throw new Error('blocked — deployment must be Anyone and a NEW VERSION after edits')}};
-async function okText(){const t=await readBridge(q('action=counts'));if(/unknown action/i.test(t))throw new Error(bridgeErr(t));const m=t.match(/"error"\s*:\s*"([^"]+)"/);if(m)throw new Error(bridgeErr(m[1]));if(/\bdenied\b/i.test(t))throw new Error(bridgeErr(t));return t}
+/* Gate the push on a GET auth check that carries the real SECRET. The bridge script answers ok only when the SECRET matches and it can open the sheet. POST replies cannot be read (mode no-cors), so this read-back check is the only way to catch a wrong SECRET before rows are sent. */
+const bridgeErr=t=>{const s=String(t||'').trim().toLowerCase();if(s.includes('denied')||s.includes('bad secret')||s.includes('wrong secret')||s.includes('unauthorized')||s.includes('invalid secret'))return 'SECRET DOES NOT MATCH — the Bridge SECRET in the Studio is not the same as SECRET in the Apps Script. Make them the same, then save and Deploy a NEW VERSION';if(s.includes('unknown action'))return 'bridge does not know the auth check — paste the new apps-script-bridge.gs and Deploy a NEW VERSION (see the DEPLOY steps)';if(s.includes('not valid json')||s.includes('not valid')&&s.includes('json'))return 'bridge could not read the request — this is fixed in apps-script-bridge.gs';return s?s.split('\n')[0].slice(0,220):'bridge gave an empty reply'};
+async function testSecret(){const key=$('cSecret').value;if(!key)throw new Error('set SECRET first');
+ let r;try{r=await jsonp(q('action=auth&key='+encodeURIComponent(key)))}catch(e){throw new Error(bridgeErr(e.message))}
+ if(r&&r.ok===true)return r;throw new Error(bridgeErr(r&&r.error))}
 async function push(sheet,rows){const key=$('cSecret').value;
  const head=[...rows.reduce((s,r)=>{Object.keys(r).forEach(k=>s.add(k));return s},new Set())];if(!head.length)head.push('empty');
  const body=rows.map(r=>head.map(k=>r[k]==null?'':r[k])),CH=1000;
  for(let i=0;i===0||i<body.length;i+=CH){await post({action:i===0?'replace':'append',key,sheet,rows:i===0?[head].concat(body.slice(0,CH)):body.slice(i,i+CH)})}
  log('SENT '+sheet+' · '+rows.length+' rows')}
-async function checkCounts(expect){try{await okText();const parts=['T1_signals','T2_leads','T3_full'],got={};
- for(const s of parts){const t=await readBridge(q('action=sheet_count&sheet='+encodeURIComponent(s)));let n=null;try{n=JSON.parse(t).count}catch(e){}
-  if(n===null&&/\d/.test(t))n=+((t.match(/\d+/)||[])[0]||0);got[s]=n===null?-1:n}
- const bad=parts.filter(s=>got[s]<0);if(bad.length)throw new Error('row count missing for '+bad.join(', '));
- log('SHEET rows → '+parts.map(s=>s+': '+got[s]+(expect&&expect[s]!==undefined?(expect[s]===got[s]?' ✓':' ✗ (expected '+expect[s]+')'):'')).join(' · '));return got}
- catch(e){log('CHECK FAIL: '+e.message);return null}}
+async function checkCounts(expect){try{const r=await jsonp(q('action=counts'));if(!r||r.error)throw new Error(bridgeErr(r&&r.error));const parts=['T1_signals','T2_leads','T3_full'];
+ log('SHEET rows → '+parts.map(s=>s+': '+r[s]+(expect&&expect[s]!==undefined?(expect[s]===r[s]?' ✓':' ✗ (expected '+expect[s]+')'):'')).join(' · '));return r}
+ catch(e){log('CHECK FAIL: '+bridgeErr(e.message));return null}}
 $('pushSheets').onclick=async()=>{if(!bridge())return log('set bridge URL first');if(!$('cSecret').value)return log('set SECRET first');
  const a=T1(),b=T2(),c=T3();$('pushSheets').disabled=true;
- try{await okText();log('✓ bridge reachable — sending rows');await push('T1_signals',a);await push('T2_leads',b);await push('T3_full',c);log('verifying…');await wait(4000);
+ try{await testSecret();log('✓ SECRET accepted — sending rows');await push('T1_signals',a);await push('T2_leads',b);await push('T3_full',c);log('verifying…');await wait(4000);
   await checkCounts({T1_signals:a.length,T2_leads:b.length,T3_full:c.length})}
  catch(e){log('PUSH FAIL: '+e.message)}finally{$('pushSheets').disabled=false}};
 $('checkSheets').onclick=()=>{if(!bridge())return log('set bridge URL first');checkCounts()};
