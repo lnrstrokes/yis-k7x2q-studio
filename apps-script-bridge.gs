@@ -1,4 +1,4 @@
-/**
+I/**
  * YouTube Intel Studio — Google Sheets bridge
  * Author: Olanrewaju Sodiq
  *
@@ -24,9 +24,6 @@
  * 2. Delete the old Code.gs contents. Paste this file in its place.
  * 3. Set SECRET below to the same value as "Bridge SECRET" in the Studio.
  *    Keep the quotes. Do not share this value.
- *    Standalone project (not bound to a sheet): also set SPREADSHEET_ID to
- *    your spreadsheet ID — the part of the Sheets URL between /d/ and /edit.
- *    A bound container script can leave SPREADSHEET_ID as ''.
  * 4. Top menu: Deploy -> Manage deployments -> edit the existing web app
  *    (pencil icon). Set Version = "New version". Description: "bridge v2".
  *    Execute as = Me.  Who has access = Anyone.  Click Deploy.
@@ -38,21 +35,16 @@
  */
 
 // ---- SETTINGS ------------------------------------------------------
-var SECRET = 'CHANGE_ME_set_this_to_your_bridge_secret';
+var SECRET = 'Siola1224#858563';
 var SPREADSHEET_ID = '';            // '' = the spreadsheet this script is bound to
 var BUYERS_SHEET = 'buyers';
 var TABS = ['T1_signals', 'T2_leads', 'T3_full'];
 
 // ---- helpers -------------------------------------------------------
-function secretReady_() {
-  return !!SECRET && SECRET !== 'CHANGE_ME_set_this_to_your_bridge_secret';
-}
-
 function ss_() {
-  if (SPREADSHEET_ID) return SpreadsheetApp.openById(SPREADSHEET_ID);
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (!ss) throw new Error('No spreadsheet found. This script is standalone, so set SPREADSHEET_ID to your spreadsheet ID (the part of the Sheets URL between /d/ and /edit).');
-  return ss;
+  return SPREADSHEET_ID
+    ? SpreadsheetApp.openById(SPREADSHEET_ID)
+    : SpreadsheetApp.getActiveSpreadsheet();
 }
 
 function tab_(name) {
@@ -62,11 +54,7 @@ function tab_(name) {
   return sh;
 }
 
-function ssReady_() {
-  try { ss_(); return true; } catch (e) { return false; }
-}
-
-function okKey_(key) { return secretReady_() && String(key || '') === SECRET; }
+function okKey_(key) { return !!SECRET && String(key || '') === SECRET; }
 
 function reply_(obj, cb) {
   var body = JSON.stringify(obj);
@@ -105,8 +93,7 @@ function doGet(e) {
         ok: true,
         brand: 'YouTube Intelligence Studio',
         tagline: 'YouTube lead intelligence for brands and creators',
-        public_site_url: '',
-        ready: secretReady_() && ssReady_()
+        public_site_url: ''
       }, cb);
     }
 
@@ -150,26 +137,19 @@ function doPost(e) {
   try {
     var b = parseBody_(e);
     if (b._badjson) return text_('error: ' + b._badjson);
-    if (!secretReady_()) return text_('error: SECRET is not set in Apps Script — set the SECRET line near the top of the script');
     if (!okKey_(b.key)) return text_('denied');
 
     if (b.action === 'replace' || b.action === 'append') {
       var name = String(b.sheet || '');
       if (!name) return text_('error: sheet is empty');
-      var rows = Array.isArray(b.rows) ? b.rows : [];
-      var cols = rows.reduce(function (m, r) { return Math.max(m, Array.isArray(r) ? r.length : 0); }, 0);
-      if (cols) rows = rows.map(function (r) {
-        var out = Array.isArray(r) ? r.slice() : [r == null ? '' : r];
-        while (out.length < cols) out.push('');
-        return out;
-      });
+      var rows = b.rows || [];
       var sh = tab_(name);
       if (b.action === 'replace') {
         sh.clearContents();
-        if (rows.length && cols) sh.getRange(1, 1, rows.length, cols).setValues(rows);
-      } else if (rows.length && cols) {
+        if (rows.length) sh.getRange(1, 1, rows.length, rows[0].length).setValues(rows);
+      } else if (rows.length) {
         var start = sh.getLastRow() + 1;
-        sh.getRange(start, 1, rows.length, cols).setValues(rows);
+        sh.getRange(start, 1, rows.length, rows[0].length).setValues(rows);
       }
       return text_('ok');
     }
