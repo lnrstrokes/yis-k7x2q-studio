@@ -1,0 +1,408 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YouTube Intel Studio</title>
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="author" content="Olanrewaju Sodiq">
+<meta name="theme-color" content="#0d0d12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="YT Intel">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" crossorigin="anonymous"></script>
+<style>body{font-family:system-ui,sans-serif;background:#0d0d12;color:#e8e8ee;margin:0;padding:18px}.w{max-width:860px;margin:auto}
+.card{background:#16161d;border:1px solid #2a2a35;border-radius:14px;padding:16px;margin-bottom:14px}
+h1{font-size:20px}h2{font-size:14px;margin:0 0 10px;color:#9aa}
+label{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#778;margin:8px 0 4px}
+input,select{width:100%;background:#101017;border:1px solid #333;color:#eee;border-radius:8px;padding:9px;font-size:13px;box-sizing:border-box}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>div{flex:1;min-width:120px}
+button{background:linear-gradient(135deg,#6366f1,#a855f7);border:0;color:#fff;font-weight:700;padding:10px 14px;border-radius:9px;cursor:pointer;font-size:12.5px;margin:4px 4px 4px 0}
+button.g{background:#22222c;border:1px solid #333}button:disabled{opacity:.4}
+label.drop{border:2px dashed #444;border-radius:14px;padding:26px;text-align:center;color:#9aa;cursor:pointer;font-size:13px;letter-spacing:0;text-transform:none;margin:0 0 10px}
+#file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:12px}td,th{padding:6px 8px;border-bottom:1px solid #26262f;text-align:left;white-space:nowrap}th{color:#778;font-size:10px;text-transform:uppercase}
+.mono{font-family:monospace}.ok{color:#10b981}.bad{color:#ef4444}.warn{color:#f59e0b}
+#log{white-space:pre-wrap;font-family:monospace;font-size:11.5px;color:#9fb;background:#0a0a0e;border:1px solid #222;border-radius:10px;padding:10px;margin-top:10px;display:none;max-height:260px;overflow:auto}
+body::after{content:"Olanrewaju Sodiq";position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(38px,13vw,110px);font-weight:800;color:#fff;opacity:.035;transform:rotate(-24deg);pointer-events:none;white-space:nowrap;z-index:0}
+.w{position:relative;z-index:1}
+.foot{text-align:center;color:#667;font-size:11.5px;padding:8px 0 24px}.foot b{color:#99a}
+.tabs{display:flex;gap:8px;margin:10px 0 14px}.tabs button{flex:1;margin:0;background:#22222c;border:1px solid #333}.tabs button.on{background:linear-gradient(135deg,#6366f1,#a855f7);border-color:transparent}
+.chk{display:flex;gap:8px;align-items:center;font-size:12.5px;color:#bcc;margin:5px 0}.chk input{width:auto}</style>
+</head><body><div class="w">
+<h1>📺 YouTube Intel Studio <span class="mono warn">PRIVATE</span></h1><button id="installBtn" class="g" style="display:none">📲 Install app</button>
+<div class="tabs"><button id="tbStudio" class="on">🛠 Studio</button><button id="tbSeo">🔎 SEO Intel</button></div>
+<div id="tabStudio">
+
+<div class="card"><h2>1 · Import report exports (CSV / TSV / XLSX — no PDF)</h2>
+<label class="drop" id="dz" for="file">Drop files here or tap — each file becomes a dated batch</label>
+<input type="file" id="file" accept=".csv,.tsv,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple>
+<div class="scroll"><table id="batches"></table></div></div>
+
+<div class="card"><h2>2 · Cleaning rules (apply live)</h2>
+<div class="chk"><input type="checkbox" id="rTrim" checked> Trim whitespace</div>
+<div class="chk"><input type="checkbox" id="rDedupe" checked> Dedupe inside batch (by handle / video URL)</div>
+<div class="chk"><input type="checkbox" id="rPlace" checked> Blank out placeholder emails (your@, example@, test@)</div>
+<div class="chk"><input type="checkbox" id="rSelf" checked> Exclude self-promotion rows (videos)</div>
+<div class="chk"><input type="checkbox" id="rNiche" checked> Normalize niche search-codes (&amp;sp=…)</div>
+<div class="row"><div><label>Min subscribers (leads)</label><input id="rMinS" type="number" value="0"></div>
+<div><label>Min snapshot views (videos)</label><input id="rMinV" type="number" value="0"></div></div>
+<button id="applyClean">🧹 Recompute</button> <span id="cleanInfo" class="mono"></span></div>
+
+<div class="card"><h2>3 · Aggregate</h2>
+<div class="row"><div><select id="period"><option value="week">Weekly rollup</option><option value="month">Monthly rollup</option></select></div></div>
+<div class="scroll"><table id="rollup"></table></div>
+<button id="buildMaster">🔗 Rebuild master DB (latest batch wins per key)</button> <span id="masterInfo" class="mono"></span></div>
+
+<div class="card"><h2>4 · Export filters (custom buyer reports)</h2>
+<div class="row"><div><label>Niche</label><select id="fNiche"><option value="">All niches</option></select></div>
+<div><label>Signal / type</label><select id="fSig"><option value="">All signals</option><option>Monetized Channel</option><option>Clean Video (Text-Only Scan)</option><option>sponsored_video</option><option>affiliate</option><option>unsponsored</option></select></div>
+<div><label>Min subs</label><input id="fMinS" type="number" value="0"></div></div></div>
+
+<div class="card"><h2>5 · Tier packages</h2>
+<div id="tierInfo" class="mono"></div>
+<button id="dlPreview">⬇ preview-data.js (PUBLIC-safe)</button>
+<button id="dlT1" class="g">⬇ T1 signals CSV</button><button id="dlT2" class="g">⬇ T2 leads+emails CSV</button><button id="dlT3" class="g">⬇ T3 full+drafts CSV</button>
+<button id="dlMd" class="g">⬇ Rollup report.md</button>
+<div id="leak" class="mono"></div></div>
+
+<div class="card"><h2>6 · Publish</h2>
+<label>Apps Script /exec URL</label><input id="cBridge" placeholder="https://script.google.com/macros/s/…/exec">
+<label>Bridge SECRET</label><input id="cSecret" type="password" autocomplete="off">
+<label>Public site URL</label><input id="cPub" placeholder="https://your-app.vercel.app">
+<div class="row"><div><label>Brand</label><input id="cBrand" value="CreatorIntel"></div><div><label>Preview rows</label><input id="cRows" type="number" value="100"></div></div>
+<div class="row"><div><label>T1 price</label><input id="p1" value="$29"></div><div><label>T2 price</label><input id="p2" value="$79"></div><div><label>T3 price</label><input id="p3" value="$149"></div></div>
+<label>T1 product link</label><input id="l1" placeholder="https://lnr.gumroad.com/l/signals">
+<label>T2 product link</label><input id="l2" placeholder="https://lnr.gumroad.com/l/leads">
+<label>T3 product link</label><input id="l3" placeholder="https://lnr.gumroad.com/l/bundle">
+<button id="pushSheets">📤 Push T1/T2/T3 to Google Sheets</button>
+<button id="checkSheets" class="g">🔎 Check sheet row counts</button>
+<button id="copyLinks" class="g">📋 Copy tier URLs (product + site)</button>
+<div class="row"><div><label>Add buyer email</label><input id="bEmail" type="email" placeholder="buyer@domain.com"></div>
+<div><label>Tier</label><select id="bTier"><option>1</option><option>2</option><option>3</option></select></div></div>
+<button id="addBuyer">🔑 Register buyer (stores hash only)</button>
+<button id="saveCfg" class="g">💾 Save settings</button>
+<pre id="log"></pre></div>
+</div>
+<div id="tabSeo" style="display:none">
+<div class="card"><h2>SEO intelligence for a keyword</h2>
+<label>Keyword (from your collected data)</label><input id="kwIn" placeholder="e.g. woodworking, home gym, ai tools">
+<div id="kwChips"></div>
+<div class="chk"><input type="checkbox" id="kwNC" checked> Non-commercial videos only (no sponsor, affiliate or self-promo)</div>
+<div class="row"><div><label>Top N videos to study</label><input id="kwTop" type="number" value="50"></div><div><label>Min views</label><input id="kwMin" type="number" value="0"></div></div>
+<button id="kwGo">🔎 Analyze keyword</button><button id="kwMd" class="g">⬇ SEO report .md</button><button id="kwCsv" class="g">⬇ Top videos CSV</button></div>
+<div id="seoOut"></div></div>
+<div class="foot">YouTube Intel Studio · Author: <b>Olanrewaju Sodiq</b><br>All analysis runs as fixed JavaScript rules on your own data. No AI, no external analysis service.</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const str=v=>v==null?'':String(v);
+const html=v=>str(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(str(v).replace(/[,\s$]/g,''));return isNaN(n)?0:n};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+let BATCHES=[],MASTER=null;const CLEAN=new Map();
+const log=m=>{const l=$('log');l.style.display='block';l.textContent+=m+'\n';l.scrollTop=1e9;};
+const invalidate=()=>{CLEAN.clear();MASTER=null};
+window.addEventListener('error',e=>log('ERROR: '+e.message));
+window.addEventListener('unhandledrejection',e=>log('ERROR: '+(e.reason&&e.reason.message||e.reason)));
+
+/* ---- SHA-256 (Web Crypto, with pure-JS fallback for non-secure contexts) ---- */
+const K=[],H0=[];(function(){let n=2,c=0;while(c<64){let p=true;for(let i=2;i*i<=n;i++)if(n%i===0){p=false;break}
+ if(p){if(c<8)H0[c]=(Math.pow(n,.5)%1*4294967296)|0;K[c]=(Math.pow(n,1/3)%1*4294967296)|0;c++}n++}})();
+function sha256js(s){const m=new TextEncoder().encode(s),l=m.length,n=((l+9+63)>>6)<<6,p=new Uint8Array(n);p.set(m);p[l]=128;
+ const dv=new DataView(p.buffer);dv.setUint32(n-8,Math.floor(l*8/4294967296));dv.setUint32(n-4,(l*8)>>>0);
+ let h=H0.slice();const w=new Int32Array(64);
+ for(let o=0;o<n;o+=64){for(let i=0;i<16;i++)w[i]=dv.getInt32(o+i*4);
+  for(let i=16;i<64;i++){const a=w[i-15],b=w[i-2];w[i]=(w[i-16]+((a>>>7|a<<25)^(a>>>18|a<<14)^(a>>>3))+w[i-7]+((b>>>17|b<<15)^(b>>>19|b<<13)^(b>>>10)))|0}
+  let [a,b,c,d,e,f,g,k]=h;
+  for(let i=0;i<64;i++){const t1=(k+((e>>>6|e<<26)^(e>>>11|e<<21)^(e>>>25|e<<7))+((e&f)^(~e&g))+K[i]+w[i])|0,t2=(((a>>>2|a<<30)^(a>>>13|a<<19)^(a>>>22|a<<10))+((a&b)^(a&c)^(b&c)))|0;
+   k=g;g=f;f=e;e=(d+t1)|0;d=c;c=b;b=a;a=(t1+t2)|0}
+  h=[h[0]+a|0,h[1]+b|0,h[2]+c|0,h[3]+d|0,h[4]+e|0,h[5]+f|0,h[6]+g|0,h[7]+k|0]}
+ return h.map(x=>(x>>>0).toString(16).padStart(8,'0')).join('')}
+async function hashEmail(em){const t=em.trim().toLowerCase();
+ if(window.crypto&&crypto.subtle){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){}}
+ return sha256js(t)}
+
+/* ---- IndexedDB (falls back to memory-only instead of breaking the app) ---- */
+let DB=null,IDB_OK=true;
+const idb=()=>new Promise((res,rej)=>{if(DB)return res(DB);if(!window.indexedDB)return rej(new Error('IndexedDB unavailable'));
+ const r=indexedDB.open('ci_studio',1);r.onupgradeneeded=()=>r.result.createObjectStore('batches',{keyPath:'id'});
+ r.onsuccess=()=>{DB=r.result;res(DB)};r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error('blocked'))});
+async function tx(mode,fn){try{const db=await idb();return await new Promise((res,rej)=>{const t=db.transaction('batches',mode);const rq=fn(t.objectStore('batches'));
+  t.oncomplete=()=>res(rq?rq.result:undefined);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}
+ catch(e){if(IDB_OK){IDB_OK=false;log('⚠ local storage unavailable ('+e.message+') — batches live in memory only; they vanish on reload.')}return undefined}}
+const bAll=async()=>(await tx('readonly',s=>s.getAll()))||[];
+const bPut=b=>tx('readwrite',s=>s.put(b));
+const bDel=id=>tx('readwrite',s=>s.delete(id));
+
+/* ---- helpers ---- */
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const isoWeek=d=>{const dt=new Date(d+'T00:00:00Z');if(isNaN(dt))return 'invalid';const day=(dt.getUTCDay()+6)%7;dt.setUTCDate(dt.getUTCDate()-day+3);
+ const f=new Date(Date.UTC(dt.getUTCFullYear(),0,4));return dt.getUTCFullYear()+'-W'+String(1+Math.round(((dt-f)/864e5-3+((f.getUTCDay()+6)%7))/7)).padStart(2,'0')};
+const periodOf=d=>$('period').value==='week'?isoWeek(d):str(d).slice(0,7);
+function cleanNiche(n){let s=str(n).trim();if(!$('rNiche').checked)return s;
+ const m=s.match(/[?&]search_query=([^&]+)/);if(m){try{s=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){s=m[1]}}
+ return s.replace(/&sp=.*$/,'').trim()}
+function kindOf(r){const has=k=>k in r;
+ const L=['Subscribers','Handle','Email','Fit Score'].filter(has).length,V=['Brand Signal','Video URL','Video Title','Snapshot Views'].filter(has).length;
+ return L>V?'leads':V>L?'videos':null}
+const keyOf=(k,r)=>k==='leads'?str(r['Handle']||r['Channel Name']).trim().toLowerCase():str(r['Video URL']||r['Channel Name']).trim();
+const subsOf=r=>num(r['Subscribers']),snapOf=r=>num(r['Snapshot Views']);
+const isSelf=r=>str(r['Brand Signal']).includes('Self-Promotion');
+const isClean=r=>{const s=str(r['Commercial Signal Status']||r['Brand Signal']);return s.includes('Clean')||s==='None (Clean Video)'||r['Primary Signal Type']==='unsponsored'};
+const isMon=r=>str(r['Commercial Signal Status']).includes('Monetized')||r['Primary Signal Type']==='sponsored_video';
+
+/* ---- import ---- */
+$('file').addEventListener('change',e=>{const fs=Array.from(e.target.files);e.target.value='';handleFiles(fs)});
+const dz=$('dz');
+['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.style.borderColor='#6366f1'}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.style.borderColor='#444'}));
+dz.addEventListener('drop',e=>handleFiles(Array.from(e.dataTransfer.files)));
+async function handleFiles(fs){
+ if(typeof Papa==='undefined'||typeof XLSX==='undefined')log('⚠ CSV/XLSX libraries failed to load (offline?). Reload with internet.');
+ for(const f of fs){try{
+  if(/\.pdf$/i.test(f.name)){log('REFUSED '+f.name+' — PDF is not supported; export CSV/XLSX at the source.');continue}
+  let rows=[];
+  if(/\.xlsx$/i.test(f.name)){const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''})}
+  else{const t=await f.text();rows=Papa.parse(t,{header:true,skipEmptyLines:true,delimiter:/\.tsv$/i.test(f.name)?'\t':''}).data}
+  rows=rows.map(r=>{const o={};for(const k in r)o[k.trim()]=r[k];return o}).filter(r=>str(r['Channel Name']).trim());
+  const kind=rows.length?kindOf(rows[0]):null;
+  if(!kind){log('SKIP '+f.name+' — no rows with "Channel Name", or headers not recognized');continue}
+  const b={id:Date.now()+'-'+Math.random().toString(36).slice(2,7),name:f.name,kind,date:today(),include:true,rows};
+  BATCHES.push(b);await bPut(b);log('IMPORT '+f.name+' → '+kind+' · '+rows.length+' rows');
+ }catch(err){log('FAIL '+f.name+': '+err.message)}}
+ invalidate();renderBatches();refresh()}
+function renderBatches(){$('batches').innerHTML='<tr><th>Batch</th><th>Kind</th><th>Date</th><th>Period</th><th>Rows</th><th>In master</th><th></th></tr>'+
+ (BATCHES.length?'':'<tr><td colspan="7" style="color:#778">No batches yet — import a file above.</td></tr>')+
+ BATCHES.map((b,i)=>`<tr><td>${html(b.name)}</td><td><select data-kind="${i}" style="padding:4px"><option ${b.kind==='leads'?'selected':''}>leads</option><option ${b.kind==='videos'?'selected':''}>videos</option></select></td><td><input type="date" value="${html(b.date)}" data-date="${i}" style="padding:4px"></td><td class="mono">${html(periodOf(b.date))}</td><td class="mono">${b.rows.length}</td><td><input type="checkbox" data-inc="${i}" ${b.include?'checked':''} style="width:auto"></td><td><button class="g" data-del="${html(b.id)}" style="margin:0;padding:4px 8px">✕</button></td></tr>`).join('')}
+$('batches').addEventListener('change',async e=>{const t=e.target;let b;
+ if(t.dataset.kind!==undefined){b=BATCHES[+t.dataset.kind];b.kind=t.value}
+ else if(t.dataset.date!==undefined){b=BATCHES[+t.dataset.date];if(!t.value)return;b.date=t.value}
+ else if(t.dataset.inc!==undefined){b=BATCHES[+t.dataset.inc];b.include=t.checked}
+ else return;
+ await bPut(b);invalidate();renderBatches();refresh()});
+$('batches').addEventListener('click',async e=>{const id=e.target.dataset&&e.target.dataset.del;if(!id)return;
+ await bDel(id);BATCHES=BATCHES.filter(b=>b.id!==id);invalidate();renderBatches();refresh()});
+
+/* ---- cleaning ---- */
+function cleaned(b){
+ let rows=b.rows.map(r=>{const o={};for(const k in r)o[k]=$('rTrim').checked?str(r[k]).trim():str(r[k]);return o});
+ if(b.kind==='videos'&&$('rSelf').checked)rows=rows.filter(r=>!isSelf(r));
+ if($('rPlace').checked)rows.forEach(r=>{if(/^(your@|example@|test@)/i.test(str(r['Email']).trim()))r['Email']=''});
+ const mS=num($('rMinS').value),mV=num($('rMinV').value);
+ rows=rows.filter(r=>b.kind==='leads'?subsOf(r)>=mS:snapOf(r)>=mV);
+ if($('rDedupe').checked){const seen=new Set();rows=rows.filter(r=>{const k=keyOf(b.kind,r);if(seen.has(k))return false;seen.add(k);return true})}
+ rows.forEach(r=>{r['_niche']=cleanNiche(b.kind==='leads'?(r['Category / Niche']||r['Category']):(r['Category']||r['Category / Niche']))});
+ return rows}
+const C=b=>{let c=CLEAN.get(b.id);if(!c){c=cleaned(b);CLEAN.set(b.id,c)}return c};
+['rTrim','rDedupe','rPlace','rSelf','rNiche','rMinS','rMinV'].forEach(i=>$(i).addEventListener('change',()=>{invalidate();renderBatches();refresh()}));
+$('applyClean').onclick=()=>{invalidate();let n=0;BATCHES.forEach(b=>n+=C(b).length);$('cleanInfo').textContent='✓ '+n+' clean rows / '+BATCHES.length+' batches';refresh()};
+
+/* ---- aggregate ---- */
+function rollup(){const m={};BATCHES.filter(b=>b.include).forEach(b=>{const p=periodOf(b.date);const e=m[p]||(m[p]={p,b:0,rows:0,ch:new Set(),mon:0,cl:0});
+ e.b++;const rows=C(b);e.rows+=rows.length;rows.forEach(r=>{e.ch.add(str(r['Channel Name']).toLowerCase());if(isMon(r))e.mon++;if(isClean(r))e.cl++})});
+ const list=Object.values(m).sort((a,b)=>a.p.localeCompare(b.p)).map(e=>({p:e.p,b:e.b,rows:e.rows,ch:e.ch.size,mon:e.rows?(e.mon/e.rows*100).toFixed(1):'0.0',cl:e.rows?(e.cl/e.rows*100).toFixed(1):'0.0'}));
+ $('rollup').innerHTML='<tr><th>Period</th><th>Batches</th><th>Rows</th><th>Unique channels</th><th>Sponsored %</th><th>Clean %</th></tr>'+
+  (list.length?list.map(e=>`<tr><td class="mono">${html(e.p)}</td><td>${e.b}</td><td>${e.rows}</td><td>${e.ch}</td><td>${e.mon}%</td><td>${e.cl}%</td></tr>`).join(''):'<tr><td colspan="6" style="color:#778">Nothing to roll up yet.</td></tr>');
+ return list}
+$('period').onchange=()=>{renderBatches();rollup()};
+function buildMaster(){const map=new Map();
+ [...BATCHES].filter(b=>b.include).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))
+  .forEach(b=>C(b).forEach(r=>map.set(b.kind+':'+keyOf(b.kind,r),{kind:b.kind,r,date:b.date})));
+ MASTER=[...map.values()];return MASTER}
+const M=()=>MASTER||buildMaster();
+$('buildMaster').onclick=()=>{MASTER=null;refresh()};
+
+/* ---- export filters + tiers ---- */
+function filtered(){const n=$('fNiche').value,s=$('fSig').value,ms=num($('fMinS').value);
+ return M().filter(({kind,r})=>(!n||r['_niche']===n)&&(!s||str(r['Commercial Signal Status'])===s||str(r['Primary Signal Type'])===s)&&(!ms||kind!=='leads'||subsOf(r)>=ms))}
+const T1=()=>filtered().filter(x=>x.kind==='videos').map(({r})=>({'Channel Name':r['Channel Name'],Category:r['_niche'],'Brand Signal':r['Brand Signal'],'Primary Signal Type':r['Primary Signal Type'],'Snapshot Views':r['Snapshot Views'],'Avg Daily Views (Lifetime)':r['Avg Daily Views (Lifetime)'],'Published Date':r['Published Date'],'Video Title':r['Video Title'],'Video URL':r['Video URL']}));
+const T2=()=>filtered().filter(x=>x.kind==='leads').map(({r})=>({'Channel Name':r['Channel Name'],Handle:r['Handle'],Category:r['_niche'],Subscribers:r['Subscribers'],'Avg Daily Views (Lifetime)':r['Avg Daily Views (Lifetime)'],Email:r['Email'],'Commercial Signal Status':r['Commercial Signal Status'],'Fit Score':r['Fit Score'],'Evergreen Score':r['Evergreen Score'],'Linked Video URL':r['Linked Video URL']}));
+const T3=()=>filtered().filter(x=>x.kind==='videos').map(({r})=>{const o={};for(const k in r)if(k!=='_niche')o[k]=r[k];o.Category=r['_niche'];return o});
+function tierInfo(){$('tierInfo').innerHTML=`T1 signals: <b>${T1().length}</b> rows · T2 leads+emails: <b>${T2().length}</b> · T3 full+drafts: <b>${T3().length}</b> · master: <b>${M().length}</b>`}
+function dl(name,text,mime){const u=URL.createObjectURL(new Blob([text],{type:mime||'text/csv'}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+const csv=rows=>rows.length?'\ufeff'+Papa.unparse(rows):null;
+function dlCsv(name,rows){const t=csv(rows);if(!t)return log('Nothing to export for '+name+' (0 rows with current filters)');dl(name,t);log('exported '+name+' · '+rows.length+' rows')}
+$('dlT1').onclick=()=>dlCsv('tier1-signals.csv',T1());
+$('dlT2').onclick=()=>dlCsv('tier2-leads.csv',T2());
+$('dlT3').onclick=()=>dlCsv('tier3-full.csv',T3());
+
+/* ---- preview (public-safe) ---- */
+function preview(){const n=Math.max(1,num($('cRows').value)||100);
+ const leads=T2().sort((a,b)=>num(b.Subscribers)-num(a.Subscribers)).slice(0,n)
+  .map(r=>({n:r['Channel Name'],h:r.Handle,c:r.Category,s:num(r.Subscribers),v:num(r['Avg Daily Views (Lifetime)']),g:str(r['Commercial Signal Status']).includes('Monetized')?'Monetized':'Clean',f:num(r['Fit Score']),e:num(r['Evergreen Score'])}));
+ const vids=T1().sort((a,b)=>num(b['Snapshot Views'])-num(a['Snapshot Views'])).slice(0,n)
+  .map(r=>({n:r['Channel Name'],c:r.Category,t:str(r['Primary Signal Type']).replace(/_/g,' '),v:num(r['Snapshot Views']),d:r['Published Date']}));
+ const obj={config:{brand:$('cBrand').value,rows:n,prices:{1:$('p1').value,2:$('p2').value,3:$('p3').value},links:{1:$('l1').value,2:$('l2').value,3:$('l3').value},bridge:$('cBridge').value.trim(),gen:today()},
+  meta:{leads:M().filter(x=>x.kind==='leads').length,videos:M().filter(x=>x.kind==='videos').length},rows:{leads,videos:vids}};
+ const s=JSON.stringify(obj),bad=[];
+ if(/[\w.+-]+@[\w-]+(\.[\w-]+)+/.test(s))bad.push('email addresses');
+ if(/youtube\.com\/watch|youtu\.be\//i.test(s))bad.push('video URLs');
+ const sec=$('cSecret').value;if(sec&&s.includes(sec))bad.push('bridge SECRET');
+ $('leak').innerHTML=bad.length?'<span class="bad">✗ LEAK: '+bad.join(', ')+' — export blocked</span>':'<span class="ok">✓ leak scan clean — safe to publish</span>';
+ return bad.length?null:obj}
+$('dlPreview').onclick=()=>{const p=preview();if(!p)return;dl('preview-data.js','window.PREVIEW = '+JSON.stringify(p,null,1)+';','text/javascript');log('preview-data.js exported · '+p.rows.leads.length+' leads, '+p.rows.videos.length+' videos')};
+
+/* ---- markdown rollup ---- */
+$('dlMd').onclick=()=>{const R=rollup();const L=['# '+$('cBrand').value+' — Intelligence Rollup ('+$('period').value+')','','_Author: Olanrewaju Sodiq · Generated '+today()+' from '+BATCHES.filter(b=>b.include).length+' batches_','',
+ '| Period | Batches | Rows | Unique channels | Sponsored % | Clean % |','|---|---|---|---|---|---|'].concat(R.map(e=>`| ${e.p} | ${e.b} | ${e.rows} | ${e.ch} | ${e.mon}% | ${e.cl}% |`),
+ ['','## Totals','- Master rows: '+M().length,'- T1: '+T1().length+' · T2: '+T2().length+' · T3: '+T3().length]);
+ dl('report-rollup.md',L.join('\n'),'text/markdown')};
+
+/* ---- bridge ---- */
+const bridge=()=>$('cBridge').value.trim();
+const q=p=>bridge()+(bridge().includes('?')?'&':'?')+p;
+function jsonp(u){return new Promise((res,rej)=>{const cb='ci'+Math.random().toString(36).slice(2),s=document.createElement('script');let t;
+ const done=()=>{clearTimeout(t);window[cb]=()=>{};s.remove()};
+ window[cb]=d=>{done();res(d)};s.onerror=()=>{done();rej(new Error('blocked — deployment must be "Anyone" and a NEW VERSION after edits'))};
+ t=setTimeout(()=>{done();rej(new Error('timeout'))},9000);s.src=u+(u.includes('?')?'&':'?')+'cb='+cb;document.head.appendChild(s)})}
+const post=body=>fetch(bridge(),{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
+async function push(sheet,rows){const key=$('cSecret').value;
+ const head=[...rows.reduce((s,r)=>{Object.keys(r).forEach(k=>s.add(k));return s},new Set())];if(!head.length)head.push('empty');
+ const body=rows.map(r=>head.map(k=>r[k]==null?'':r[k])),CH=1000;
+ for(let i=0;i===0||i<body.length;i+=CH){await post({action:i===0?'replace':'append',key,sheet,rows:i===0?[head].concat(body.slice(0,CH)):body.slice(i,i+CH)})}
+ log('SENT '+sheet+' · '+rows.length+' rows')}
+async function checkCounts(expect){try{const r=await jsonp(q('action=counts'));
+ log('SHEET rows → '+Object.entries(r).map(([k,v])=>k+': '+v+(expect&&expect[k]!==undefined?(expect[k]===v?' ✓':' ✗ (expected '+expect[k]+')'):'')).join(' · '));return r}
+ catch(e){log('CHECK FAIL: '+e.message)}}
+$('pushSheets').onclick=async()=>{if(!bridge())return log('set bridge URL first');if(!$('cSecret').value)return log('set SECRET first');
+ const a=T1(),b=T2(),c=T3();$('pushSheets').disabled=true;
+ try{await push('T1_signals',a);await push('T2_leads',b);await push('T3_full',c);log('verifying…');await wait(4000);
+  await checkCounts({T1_signals:a.length,T2_leads:b.length,T3_full:c.length})}
+ catch(e){log('PUSH FAIL: '+e.message)}finally{$('pushSheets').disabled=false}};
+$('checkSheets').onclick=()=>{if(!bridge())return log('set bridge URL first');checkCounts()};
+$('addBuyer').onclick=async()=>{const em=$('bEmail').value.trim(),key=$('cSecret').value;
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return log('invalid email');if(!bridge()||!key)return log('set bridge URL + SECRET first');
+ const h=await hashEmail(em),tier=+$('bTier').value;
+ try{await post({action:'addbuyer',key,h,tier})}catch(e){return log('BUYER send failed: '+e.message)}
+ for(let i=0;i<4;i++){await wait(2000);try{const r=await jsonp(q('action=tier&h='+h));if(r&&r.tier>=tier){log('✓ BUYER verified (hash only): '+em+' → tier '+r.tier);$('bEmail').value='';return}}catch(e){}}
+ log('✗ BUYER not confirmed — check SECRET matches, deployment is "Anyone", and you published a new version')};
+$('copyLinks').onclick=async()=>{const pub=$('cPub').value.trim().replace(/\/$/,'')+'/';
+ const t=[['T1','l1'],['T2','l2'],['T3','l3']].map(([n,i])=>n+' product: '+$(i).value+'\n'+n+' site: '+pub).join('\n');
+ try{await navigator.clipboard.writeText(t);log('tier URLs copied')}
+ catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}ta.remove();log(ok?'tier URLs copied':'copy blocked — here they are:\n'+t)}};
+
+/* ---- settings ---- */
+const CFGK='ci_studio_cfg',CFG=['cBridge','cSecret','cPub','cBrand','cRows','p1','p2','p3','l1','l2','l3'];
+$('saveCfg').onclick=()=>{try{localStorage.setItem(CFGK,JSON.stringify(CFG.map(i=>$(i).value)));log('settings saved (on this device only)')}catch(e){log('could not save settings: '+e.message)}};
+try{const c=JSON.parse(localStorage.getItem(CFGK)||'null');if(c)CFG.forEach((i,k)=>{if(c[k]!=null)$(i).value=c[k]})}catch(e){}
+
+/* ---- refresh ---- */
+function refresh(){const keep=$('fNiche').value,niches=[...new Set(M().map(({r})=>r['_niche']).filter(Boolean))].sort();
+ $('fNiche').innerHTML='<option value="">All niches ('+niches.length+')</option>'+niches.map(n=>'<option value="'+html(n)+'">'+html(n)+'</option>').join('');
+ if(niches.includes(keep))$('fNiche').value=keep;
+ $('masterInfo').textContent='✓ master = '+M().length+' unique rows';rollup();tierInfo()}
+['fNiche','fSig','fMinS'].forEach(i=>$(i).addEventListener('change',tierInfo));
+/* ---- SEO Intel ---- */
+const STOP=new Set('a an the and or but of to in on for with at by from up about as into over after is are was were be been it its this that these those you your i me my we our they them their he she his her not no do does did how what why when where which who will can just so if than then too very vs v get got'.split(' '));
+const med=a=>{if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+const pct=(n,d)=>d?Math.round(n/d*100):0;
+const fmt=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':String(Math.round(n));
+const toks=s=>str(s).toLowerCase().split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+function parseDate(v){const s=str(v).trim();if(!s)return null;
+ const m=s.match(/(\d+)\s*(minute|hour|day|week|month|year)s?\s+ago/i);
+ if(m){const d=new Date(),n=+m[1],u=m[2].toLowerCase();if(u==='day')d.setDate(d.getDate()-n);else if(u==='week')d.setDate(d.getDate()-7*n);else if(u==='month')d.setMonth(d.getMonth()-n);else if(u==='year')d.setFullYear(d.getFullYear()-n);return d}
+ const t=Date.parse(s);return isNaN(t)?null:new Date(t)}
+const nonComm=r=>{if(isSelf(r)||isMon(r))return false;
+ const t=(str(r['Primary Signal Type'])+' '+str(r['Brand Signal'])).replace(/un-?sponsored|non-?sponsored|non-?commercial|no\s+sponsor\w*/gi,'');
+ return !/sponsor|affiliate|\bpaid\b|promo/i.test(t)};
+let SEO=null;
+function seoAnalyze(){
+ const kw=$('kwIn').value.trim().toLowerCase(),tk=toks(kw);
+ if(!tk.length)return{err:'Type a keyword first, or tap a suggestion.'};
+ const KW=new Set(tk),all=M(),subs=new Map();
+ all.filter(x=>x.kind==='leads').forEach(({r})=>subs.set(str(r['Channel Name']).trim().toLowerCase(),subsOf(r)));
+ const nc=$('kwNC').checked,minV=num($('kwMin').value),topN=Math.max(5,num($('kwTop').value)||50);
+ const vids=all.filter(x=>x.kind==='videos').map(x=>x.r);
+ if(!vids.length)return{err:'No videos in the master DB yet. Import a videos report in the Studio tab first.'};
+ let m=vids.filter(r=>{const h=(str(r['Video Title'])+' '+str(r['_niche'])).toLowerCase();return tk.every(t=>h.includes(t))});
+ const matchedAll=m.length,commN=m.filter(r=>!nonComm(r)).length;
+ if(nc)m=m.filter(nonComm);
+ m=m.filter(r=>snapOf(r)>=minV);
+ if(m.length<5)return{err:'Only '+m.length+' matching videos out of '+vids.length+'. Try a broader keyword (fewer words), untick "non-commercial only", or lower the minimum views.'};
+ m.sort((a,b)=>snapOf(b)-snapOf(a));
+ const top=m.slice(0,topN),rest=m.slice(topN),views=m.map(snapOf),tot=views.reduce((a,b)=>a+b,0)||1;
+ const ch=new Map();m.forEach(r=>{const k=str(r['Channel Name']).trim().toLowerCase(),e=ch.get(k)||{name:str(r['Channel Name']).trim(),n:0,v:0};e.n++;e.v+=snapOf(r);ch.set(k,e)});
+ const chs=[...ch.entries()].map(([k,e])=>({...e,k,subs:subs.get(k)||0,share:Math.round(e.v/tot*1000)/10})).sort((a,b)=>b.v-a.v);
+ const top3=Math.round(chs.slice(0,3).reduce((a,e)=>a+e.v,0)/tot*100),hhi=Math.round(chs.reduce((a,e)=>a+Math.pow(e.v/tot*100,2),0));
+ const compLabel=hhi<1500?'Fragmented':hhi<2500?'Moderate':'Concentrated';
+ const known=top.filter(r=>subs.get(str(r['Channel Name']).trim().toLowerCase())>0),small=known.filter(r=>subs.get(str(r['Channel Name']).trim().toLowerCase())<50000);
+ const breakouts=m.map(r=>{const s=subs.get(str(r['Channel Name']).trim().toLowerCase())||0;return{ch:str(r['Channel Name']),title:str(r['Video Title']),subs:s,views:snapOf(r),ratio:s>0?snapOf(r)/s:0}}).filter(x=>x.subs>0&&x.subs<100000).sort((a,b)=>b.ratio-a.ratio).slice(0,8);
+ const titles=top.map(r=>str(r['Video Title']).trim()).filter(Boolean),allT=m.map(r=>str(r['Video Title']).trim()).filter(Boolean),restT=rest.map(r=>str(r['Video Title']).trim()).filter(Boolean);
+ const P=a=>({n:a.length,words:med(a.map(t=>toks(t).length)),chars:med(a.map(t=>t.length)),
+  num:pct(a.filter(t=>/\d/.test(t)).length,a.length),year:pct(a.filter(t=>/\b(19|20)\d\d\b/.test(t)).length,a.length),
+  q:pct(a.filter(t=>/\?|^(how|why|what|when|which|can|should|is|are|do|does)\b/i.test(t)).length,a.length),
+  br:pct(a.filter(t=>/[\[\](){}|]/.test(t)).length,a.length),howto:pct(a.filter(t=>/\bhow to\b/i.test(t)).length,a.length),
+  caps:pct(a.filter(t=>/\b[A-Z]{3,}\b/.test(t)).length,a.length),
+  kwFirst:pct(a.filter(t=>{const w=toks(t).slice(0,3).join(' ');return w.includes(kw)||tk.every(x=>toks(t).slice(0,3).includes(x))}).length,a.length)});
+ const pat=P(titles),patAll=P(allT);
+ const uni=ts=>ts.filter(w=>w.length>1&&!STOP.has(w)&&!/^\d+$/.test(w)&&!KW.has(w));
+ const bi=ts=>{const o=[];for(let i=0;i<ts.length-1;i++){const a=ts[i],b=ts[i+1];if(STOP.has(a)||STOP.has(b)||a.length<2||b.length<2)continue;if(KW.has(a)&&KW.has(b))continue;o.push(a+' '+b)}return o};
+ const df=(ts,fn)=>{const mm=new Map();ts.forEach(t=>new Set(fn(toks(t))).forEach(k=>mm.set(k,(mm.get(k)||0)+1)));return mm};
+ const rank=fn=>{const a=df(titles,fn),b=df(restT,fn);return[...a.entries()].filter(([,c])=>c>=2).sort((x,y)=>y[1]-x[1]).slice(0,12).map(([w,c])=>{const tp=c/titles.length*100,rp=restT.length>=10?Math.max((b.get(w)||0)/restT.length*100,1):null;return{w,c,tp:Math.round(tp),lift:rp?Math.round(tp/rp*10)/10:null}})};
+ const words=rank(uni),bigrams=rank(bi);
+ const now=Date.now(),B=[['Under 30 days',30],['1–3 months',90],['3–12 months',365],['1–3 years',1095],['Over 3 years',1e9]],ages=B.map(([l])=>({l,c:0}));let dated=0;
+ top.forEach(r=>{const d=parseDate(r['Published Date']);if(!d)return;dated++;const days=(now-d.getTime())/864e5;for(let i=0;i<B.length;i++)if(days<=B[i][1]){ages[i].c++;break}});
+ const nm=new Map();m.forEach(r=>{const k=r['_niche'];if(k)nm.set(k,(nm.get(k)||0)+1)});
+ const niches=[...nm.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5);
+ const ins=[];
+ ins.push(`Competition is ${compLabel.toLowerCase()}: ${chs.length} channels share ${m.length} matching videos, and the top 3 hold ${top3}% of views.`);
+ ins.push(top3<35?'No channel owns this keyword. A consistent newcomer can realistically earn a place.':top3>=60?'A few channels dominate the head keyword. Aim at the long-tail phrases below instead.':'Mixed picture: a few strong channels, but room beside them.');
+ if(known.length>=5)ins.push(`${pct(small.length,known.length)}% of top videos (${small.length} of ${known.length} with known size) come from channels under 50K subscribers. ${pct(small.length,known.length)>=35?'Small channels can win here.':'Larger channels hold most top spots.'}`);
+ const flags=[['numbers',pat.num],['a year',pat.year],['a question or how/why/what opener',pat.q],['brackets or pipes',pat.br],['"how to"',pat.howto],['an ALL-CAPS word',pat.caps]].filter(x=>x[1]>=40);
+ ins.push(`Winning titles run about ${pat.words} words (${pat.chars} characters). ${pat.kwFirst>=50?'Most put the keyword in the first three words. ':''}${flags.length?'40%+ of them use: '+flags.map(f=>f[0]+' ('+f[1]+'%)').join(', ')+'.':'No single format dominates.'}`);
+ if(dated>=5){const old=ages[3].c+ages[4].c,fresh=ages[0].c+ages[1].c;ins.push(pct(old,dated)>=50?`${pct(old,dated)}% of top videos are over a year old, so this is evergreen demand.`:pct(fresh,dated)>=50?`${pct(fresh,dated)}% of top videos are under 3 months old, so this niche rewards fresh, frequent uploads.`:'Top videos are spread across ages: both evergreen and fresh content perform.')}
+ const gap=words.filter(x=>x.lift&&x.lift>=1.5&&x.c>=3).slice(0,6).map(x=>x.w);
+ if(gap.length)ins.push('Words over-represented in the winners versus the rest: '+gap.join(', ')+'.');
+ ins.push(`${pct(commN,matchedAll)}% of matching videos carry sponsor or affiliate signals. ${pct(commN,matchedAll)<20?'The space is mostly organic and editorial.':'Brands already compete here.'}`);
+ const warn=[];if(m.length<30)warn.push('Small sample ('+m.length+' videos): treat patterns as hints, not conclusions.');
+ if(dated<top.length*0.6)warn.push('Publish dates were readable for only '+dated+' of '+top.length+' top videos, so age findings are partial.');
+ if(!known.length)warn.push('No subscriber data matched these channels. Import a leads report to unlock channel-size insights.');
+ return{kw,pool:vids.length,matched:matchedAll,commPct:pct(commN,matchedAll),nc,n:m.length,topN:top.length,nChan:chs.length,top3,hhi,compLabel,
+  medViews:med(views),meanViews:tot/m.length,medDaily:med(m.map(r=>num(r['Avg Daily Views (Lifetime)'])).filter(x=>x>0)),
+  channels:chs.slice(0,10),breakouts,small:{s:small.length,k:known.length},pat,patAll,words,bigrams,ages,dated,niches,ins,warn,top}}
+function seoHtml(R){
+ const k=(l,v)=>`<div style="flex:1;min-width:92px;background:#101017;border:1px solid #2a2a35;border-radius:10px;padding:8px"><div style="font-size:10px;color:#778;text-transform:uppercase">${l}</div><div style="font-size:16px;font-weight:700">${v}</div></div>`;
+ const tb=(h,rows)=>`<div class="scroll"><table><tr>${h.map(x=>'<th>'+x+'</th>').join('')}</tr>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+html(c)+'</td>').join('')+'</tr>').join('')}</table></div>`;
+ return `<div class="card"><h2>🔎 “${html(R.kw)}” — ${R.n} videos analyzed${R.nc?' (non-commercial only)':''}</h2>
+ ${R.warn.map(w=>'<div class="warn" style="font-size:12px;margin-bottom:6px">⚠ '+html(w)+'</div>').join('')}
+ <div class="row" style="margin-bottom:10px">${k('Competition',R.compLabel)}${k('Top-3 share',R.top3+'%')}${k('Channels',R.nChan)}${k('Median views',fmt(R.medViews))}${k('Median daily',fmt(R.medDaily))}</div>
+ <h2>Key insights</h2><ul style="margin:0 0 12px 18px;padding:0;font-size:13px;line-height:1.5">${R.ins.map(i=>'<li>'+html(i)+'</li>').join('')}</ul>
+ <h2>Who owns it (top channels)</h2>${tb(['Channel','Videos','Views','Share','Subs'],R.channels.map(c=>[c.name,c.n,fmt(c.v),c.share+'%',c.subs?fmt(c.subs):'n/a']))}
+ ${R.breakouts.length?'<h2 style="margin-top:12px">Small-channel breakouts (views ÷ subs)</h2>'+tb(['Channel','Subs','Views','×','Title'],R.breakouts.map(b=>[b.ch,fmt(b.subs),fmt(b.views),b.ratio.toFixed(1)+'×',b.title.slice(0,60)])):''}
+ <h2 style="margin-top:12px">Title patterns in the top ${R.topN}</h2>${tb(['Pattern','Top','All matched'],[['Median words',R.pat.words,R.patAll.words],['Median characters',R.pat.chars,R.patAll.chars],['Has a number',R.pat.num+'%',R.patAll.num+'%'],['Has a year',R.pat.year+'%',R.patAll.year+'%'],['Question / how-why-what',R.pat.q+'%',R.patAll.q+'%'],['Brackets or pipes',R.pat.br+'%',R.patAll.br+'%'],['“how to”',R.pat.howto+'%',R.patAll.howto+'%'],['ALL-CAPS word',R.pat.caps+'%',R.patAll.caps+'%'],['Keyword in first 3 words',R.pat.kwFirst+'%',R.patAll.kwFirst+'%']])}
+ <h2 style="margin-top:12px">Words in winning titles</h2>${tb(['Word','In top','Share','Lift'],R.words.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'×':'n/a']))}
+ <h2 style="margin-top:12px">Phrases in winning titles</h2>${tb(['Phrase','In top','Share','Lift'],R.bigrams.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'×':'n/a']))}
+ ${R.dated>=5?'<h2 style="margin-top:12px">Age of top videos</h2>'+tb(['Age','Videos'],R.ages.map(a=>[a.l,a.c+' ('+pct(a.c,R.dated)+'%)'])):''}
+ ${R.niches.length?'<h2 style="margin-top:12px">Niche tags</h2>'+tb(['Niche','Videos'],R.niches):''}
+ <div style="font-size:11px;color:#778;margin-top:12px">Computed by fixed JavaScript rules (counts, medians, percentages); no AI. Built only from your imported data (${R.pool} videos in master). Not YouTube search volume. Lift = how much more often a term appears in top titles than in the rest.</div></div>`}
+function seoMd(R){const t=(h,rows)=>['| '+h.join(' | ')+' |','|'+h.map(()=>'---').join('|')+'|'].concat(rows.map(r=>'| '+r.map(c=>str(c).replace(/\|/g,'/')).join(' | ')+' |')).join('\n');
+ return ['# SEO Intelligence — “'+R.kw+'”','_Author: Olanrewaju Sodiq · YouTube Intel Studio · '+today()+'_','',
+ R.n+' videos analyzed'+(R.nc?' (non-commercial only)':'')+' from '+R.pool+' in master. Competition: **'+R.compLabel+'**, top-3 share '+R.top3+'%.','',
+ ...R.warn.map(w=>'> ⚠ '+w),'','## Key insights',...R.ins.map(i=>'- '+i),'','## Top channels',t(['Channel','Videos','Views','Share','Subs'],R.channels.map(c=>[c.name,c.n,fmt(c.v),c.share+'%',c.subs?fmt(c.subs):'n/a'])),'',
+ ...(R.breakouts.length?['## Small-channel breakouts',t(['Channel','Subs','Views','Ratio','Title'],R.breakouts.map(b=>[b.ch,fmt(b.subs),fmt(b.views),b.ratio.toFixed(1)+'x',b.title.slice(0,70)])),'']:[]),
+ '## Title patterns (top '+R.topN+' vs all matched)',t(['Pattern','Top','All'],[['Median words',R.pat.words,R.patAll.words],['Median characters',R.pat.chars,R.patAll.chars],['Number',R.pat.num+'%',R.patAll.num+'%'],['Year',R.pat.year+'%',R.patAll.year+'%'],['Question',R.pat.q+'%',R.patAll.q+'%'],['Brackets/pipes',R.pat.br+'%',R.patAll.br+'%'],['how to',R.pat.howto+'%',R.patAll.howto+'%'],['ALL-CAPS',R.pat.caps+'%',R.patAll.caps+'%'],['Keyword first 3 words',R.pat.kwFirst+'%',R.patAll.kwFirst+'%']]),'',
+ '## Winning words',t(['Word','In top','Share','Lift'],R.words.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'x':'n/a'])),'','## Winning phrases',t(['Phrase','In top','Share','Lift'],R.bigrams.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'x':'n/a'])),'',
+ ...(R.dated>=5?['## Age of top videos',t(['Age','Videos'],R.ages.map(a=>[a.l,a.c])),'']:[]),
+ '_Computed by fixed JavaScript rules; no AI. Built only from imported data; not YouTube search volume._'].join('\n')}
+function seoRun(){const R=seoAnalyze();if(R.err){SEO=null;$('seoOut').innerHTML='<div class="card warn">'+html(R.err)+'</div>';return}SEO=R;$('seoOut').innerHTML=seoHtml(R)}
+function seoChips(){const v=M().filter(x=>x.kind==='videos').map(x=>x.r);if(!v.length){$('kwChips').innerHTML='<span style="color:#778;font-size:12px">Import a videos report to get keyword suggestions.</span>';return}
+ const nm=new Map(),wm=new Map();v.forEach(r=>{if(r['_niche'])nm.set(r['_niche'],(nm.get(r['_niche'])||0)+1);new Set(toks(r['Video Title']).filter(w=>w.length>2&&!STOP.has(w)&&!/^\d+$/.test(w))).forEach(w=>wm.set(w,(wm.get(w)||0)+1))});
+ const a=[...nm.entries()].sort((x,y)=>y[1]-x[1]).slice(0,8).map(x=>x[0]),b=[...wm.entries()].sort((x,y)=>y[1]-x[1]).slice(0,10).map(x=>x[0]);
+ $('kwChips').innerHTML=[...new Set([...a,...b])].map(w=>'<button class="g" data-kw="'+html(w)+'" style="padding:5px 9px;font-size:12px;margin:3px 3px 0 0">'+html(w)+'</button>').join('')}
+$('kwChips').addEventListener('click',e=>{const w=e.target.dataset&&e.target.dataset.kw;if(!w)return;$('kwIn').value=w;seoRun()});
+$('kwGo').onclick=seoRun;$('kwIn').addEventListener('keydown',e=>{if(e.key==='Enter')seoRun()});
+$('kwMd').onclick=()=>{if(!SEO)return log('Run an analysis first');dl('seo-'+SEO.kw.replace(/[^\p{L}\p{N}]+/gu,'-')+'.md',seoMd(SEO),'text/markdown')};
+$('kwCsv').onclick=()=>{if(!SEO)return log('Run an analysis first');dlCsv('seo-top-videos.csv',SEO.top.map((r,i)=>({Rank:i+1,'Channel Name':r['Channel Name'],'Video Title':r['Video Title'],'Snapshot Views':r['Snapshot Views'],'Avg Daily Views (Lifetime)':r['Avg Daily Views (Lifetime)'],'Published Date':r['Published Date'],Category:r['_niche'],'Video URL':r['Video URL']})))};
+function showTab(t){$('tabStudio').style.display=t==='studio'?'block':'none';$('tabSeo').style.display=t==='seo'?'block':'none';
+ $('tbStudio').classList.toggle('on',t==='studio');$('tbSeo').classList.toggle('on',t==='seo');if(t==='seo')seoChips();window.scrollTo(0,0)}
+$('tbStudio').onclick=()=>showTab('studio');$('tbSeo').onclick=()=>showTab('seo');
+
+/* ---- PWA ---- */
+let deferredInstall=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('installBtn').style.display='inline-block'});
+$('installBtn').onclick=async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$('installBtn').style.display='none'};
+window.addEventListener('appinstalled',()=>{$('installBtn').style.display='none';log('✓ app installed')});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(e=>log('offline mode unavailable: '+e.message));
+(async()=>{BATCHES=await bAll();BATCHES.sort((a,b)=>a.id.localeCompare(b.id));renderBatches();refresh();log('studio ready · '+BATCHES.length+' batches stored locally')})();
+</script></body></html>

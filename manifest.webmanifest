@@ -1,0 +1,16 @@
+{
+  "name": "YouTube Intel Studio",
+  "short_name": "YT Intel",
+  "description": "Private studio for cleaning, aggregating and packaging YouTube lead and signal reports. Author: Olanrewaju Sodiq",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d0d12",
+  "theme_color": "#0d0d12",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
