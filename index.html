@@ -268,14 +268,18 @@ async function push(sheet,rows){const key=$('cSecret').value;
  const head=[...rows.reduce((s,r)=>{Object.keys(r).forEach(k=>s.add(k));return s},new Set())];if(!head.length)head.push('empty');
  const body=rows.map(r=>head.map(k=>r[k]==null?'':r[k])),CH=1000;
  for(let i=0;i===0||i<body.length;i+=CH){await post({action:i===0?'replace':'append',key,sheet,rows:i===0?[head].concat(body.slice(0,CH)):body.slice(i,i+CH)})}
- log('SENT '+sheet+' · '+rows.length+' rows')}
+ log('sent (not yet checked) '+sheet+' · '+rows.length+' rows')}
 async function checkCounts(expect){try{const r=await jsonp(q('action=counts'));if(!r||r.error)throw new Error(bridgeErr(r&&r.error));const parts=['T1_signals','T2_leads','T3_full'];
  log('SHEET rows → '+parts.map(s=>s+': '+r[s]+(expect&&expect[s]!==undefined?(expect[s]===r[s]?' ✓':' ✗ (expected '+expect[s]+')'):'')).join(' · '));return r}
  catch(e){log('CHECK FAIL: '+bridgeErr(e.message));return null}}
 $('pushSheets').onclick=async()=>{if(!bridge())return log('set bridge URL first');if(!$('cSecret').value)return log('set SECRET first');
  const a=T1(),b=T2(),c=T3();$('pushSheets').disabled=true;
  try{await testSecret();log('✓ SECRET accepted — sending rows');await push('T1_signals',a);await push('T2_leads',b);await push('T3_full',c);log('verifying…');await wait(4000);
-  await checkCounts({T1_signals:a.length,T2_leads:b.length,T3_full:c.length})}
+  const want={T1_signals:a.length,T2_leads:b.length,T3_full:c.length};
+  const got=await checkCounts(want);
+  const bad=['T1_signals','T2_leads','T3_full'].filter(s=>!got||got[s]!==want[s]);
+  if(bad.length)throw new Error('row counts do not match for '+bad.join(', ')+' — rows were sent but the sheet does not show them. Check the SECRET matches, the deployment is Anyone with a NEW VERSION, and SPREADSHEET_ID points at your sheet');
+  log('✓ SENT T1_signals · '+a.length+' rows · T2_leads · '+b.length+' rows · T3_full · '+c.length+' rows')}
  catch(e){log('PUSH FAIL: '+e.message)}finally{$('pushSheets').disabled=false}};
 $('checkSheets').onclick=()=>{if(!bridge())return log('set bridge URL first');checkCounts()};
 $('addBuyer').onclick=async()=>{const em=$('bEmail').value.trim(),key=$('cSecret').value;

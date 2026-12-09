@@ -38,7 +38,7 @@
  */
 
 // ---- SETTINGS ------------------------------------------------------
-var SECRET = 'Siola1224#858563';
+var SECRET = 'CHANGE_ME_set_this_to_your_bridge_secret';
 var SPREADSHEET_ID = '';            // '' = the spreadsheet this script is bound to
 var BUYERS_SHEET = 'buyers';
 var TABS = ['T1_signals', 'T2_leads', 'T3_full'];
