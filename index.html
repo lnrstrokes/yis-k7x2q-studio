@@ -259,17 +259,24 @@ function jsonp(u){return new Promise((res,rej)=>{const cb='ci'+Math.random().toS
  window[cb]=d=>{done();res(d)};s.onerror=()=>{done();rej(new Error('blocked — deployment must be "Anyone" and a NEW VERSION after edits'))};
  t=setTimeout(()=>{done();rej(new Error('timeout'))},9000);s.src=u+(u.includes('?')?'&':'?')+'cb='+cb;document.head.appendChild(s)})}
 const post=body=>fetch(bridge(),{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)});
+/* The sheet bridge replies in plain text, not JSONP, when a request is wrong. readBridge() turns that text into a clear message. A push uses fetch with mode no-cors, so the reply cannot be read. okText() probes the bridge with a wrong SECRET on purpose: the bridge answers denied for a wrong SECRET, so a bad SECRET is caught before any rows are sent. */
+const bridgeErr=t=>{const s=String(t||'').trim().toLowerCase();if(s.includes('denied')||s.includes('bad secret')||s.includes('wrong secret')||s.includes('unauthorized')||s.includes('invalid secret'))return 'bridge denied the SECRET — check the Bridge SECRET matches the script, and check you published a new version';if(s.includes('unknown action'))return 'bridge does not know this action — check you published a new version of the Apps Script (see apps-script-bridge.gs)';if(s.includes('not valid json'))return 'bridge could not read the request — this is fixed in apps-script-bridge.gs';return s?s.split('\n')[0].slice(0,180):'bridge gave an empty reply'};
+const readBridge=async u=>{try{const r=await fetch(u);return await r.text()}catch(e){throw new Error('blocked — deployment must be Anyone and a NEW VERSION after edits')}};
+async function okText(){const t=await readBridge(q('action=counts'));if(/unknown action/i.test(t))throw new Error(bridgeErr(t));const m=t.match(/"error"\s*:\s*"([^"]+)"/);if(m)throw new Error(bridgeErr(m[1]));if(/\bdenied\b/i.test(t))throw new Error(bridgeErr(t));return t}
 async function push(sheet,rows){const key=$('cSecret').value;
  const head=[...rows.reduce((s,r)=>{Object.keys(r).forEach(k=>s.add(k));return s},new Set())];if(!head.length)head.push('empty');
  const body=rows.map(r=>head.map(k=>r[k]==null?'':r[k])),CH=1000;
  for(let i=0;i===0||i<body.length;i+=CH){await post({action:i===0?'replace':'append',key,sheet,rows:i===0?[head].concat(body.slice(0,CH)):body.slice(i,i+CH)})}
  log('SENT '+sheet+' · '+rows.length+' rows')}
-async function checkCounts(expect){try{const r=await jsonp(q('action=counts'));
- log('SHEET rows → '+Object.entries(r).map(([k,v])=>k+': '+v+(expect&&expect[k]!==undefined?(expect[k]===v?' ✓':' ✗ (expected '+expect[k]+')'):'')).join(' · '));return r}
- catch(e){log('CHECK FAIL: '+e.message)}}
+async function checkCounts(expect){try{await okText();const parts=['T1_signals','T2_leads','T3_full'],got={};
+ for(const s of parts){const t=await readBridge(q('action=sheet_count&sheet='+encodeURIComponent(s)));let n=null;try{n=JSON.parse(t).count}catch(e){}
+  if(n===null&&/\d/.test(t))n=+((t.match(/\d+/)||[])[0]||0);got[s]=n===null?-1:n}
+ const bad=parts.filter(s=>got[s]<0);if(bad.length)throw new Error('row count missing for '+bad.join(', '));
+ log('SHEET rows → '+parts.map(s=>s+': '+got[s]+(expect&&expect[s]!==undefined?(expect[s]===got[s]?' ✓':' ✗ (expected '+expect[s]+')'):'')).join(' · '));return got}
+ catch(e){log('CHECK FAIL: '+e.message);return null}}
 $('pushSheets').onclick=async()=>{if(!bridge())return log('set bridge URL first');if(!$('cSecret').value)return log('set SECRET first');
  const a=T1(),b=T2(),c=T3();$('pushSheets').disabled=true;
- try{await push('T1_signals',a);await push('T2_leads',b);await push('T3_full',c);log('verifying…');await wait(4000);
+ try{await okText();log('✓ bridge reachable — sending rows');await push('T1_signals',a);await push('T2_leads',b);await push('T3_full',c);log('verifying…');await wait(4000);
   await checkCounts({T1_signals:a.length,T2_leads:b.length,T3_full:c.length})}
  catch(e){log('PUSH FAIL: '+e.message)}finally{$('pushSheets').disabled=false}};
 $('checkSheets').onclick=()=>{if(!bridge())return log('set bridge URL first');checkCounts()};
@@ -277,7 +284,7 @@ $('addBuyer').onclick=async()=>{const em=$('bEmail').value.trim(),key=$('cSecret
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return log('invalid email');if(!bridge()||!key)return log('set bridge URL + SECRET first');
  const h=await hashEmail(em),tier=+$('bTier').value;
  try{await post({action:'addbuyer',key,h,tier})}catch(e){return log('BUYER send failed: '+e.message)}
- for(let i=0;i<4;i++){await wait(2000);try{const r=await jsonp(q('action=tier&h='+h));if(r&&r.tier>=tier){log('✓ BUYER verified (hash only): '+em+' → tier '+r.tier);$('bEmail').value='';return}}catch(e){}}
+ for(let i=0;i<4;i++){await wait(2000);try{const r=await jsonp(q('action=tier&h='+h));if(r&&r.tier>=tier){log('✓ BUYER verified (hash only): '+em+' → tier '+r.tier);$('bEmail').value='';return}else if(r&&r.error)throw new Error(bridgeErr(JSON.stringify(r)))}catch(e){if(e.message&&e.message!=='blocked')log('BUYER check: '+e.message)}}
  log('✗ BUYER not confirmed — check SECRET matches, deployment is "Anyone", and you published a new version')};
 $('copyLinks').onclick=async()=>{const pub=$('cPub').value.trim().replace(/\/$/,'')+'/';
  const t=[['T1','l1'],['T2','l2'],['T3','l3']].map(([n,i])=>n+' product: '+$(i).value+'\n'+n+' site: '+pub).join('\n');

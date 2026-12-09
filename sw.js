@@ -1,4 +1,4 @@
-const VERSION = 'yis-v8';
+const VERSION = 'yis-v9';
 const LOCAL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function(e) {
