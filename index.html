@@ -61,10 +61,12 @@ body::after{content:"Olanrewaju Sodiq";position:fixed;inset:0;display:flex;align
 
 <div class="card"><h2>5 · Tier packages</h2>
 <div id="tierInfo" class="mono"></div>
+<button id="pvBtn">👁 Preview before export</button>
 <button id="dlPreview">⬇ preview-data.js (PUBLIC-safe)</button>
 <button id="dlT1" class="g">⬇ T1 signals CSV</button><button id="dlT2" class="g">⬇ T2 leads+emails CSV</button><button id="dlT3" class="g">⬇ T3 full+drafts CSV</button>
 <button id="dlMd" class="g">⬇ Rollup report.md</button>
 <div id="leak" class="mono"></div></div>
+<div id="pvOut"></div>
 
 <div class="card"><h2>6 · Publish</h2>
 <label>Apps Script /exec URL</label><input id="cBridge" placeholder="https://script.google.com/macros/s/…/exec">
@@ -85,7 +87,7 @@ body::after{content:"Olanrewaju Sodiq";position:fixed;inset:0;display:flex;align
 <pre id="log"></pre></div>
 </div>
 <div id="tabSeo" style="display:none">
-<div class="card"><h2>SEO intelligence for a keyword</h2>
+<div class="card"><h2>★ Premium SEO intelligence for a keyword</h2>
 <label>Keyword (from your collected data)</label><input id="kwIn" placeholder="e.g. woodworking, home gym, ai tools">
 <div id="kwChips"></div>
 <div class="chk"><input type="checkbox" id="kwNC" checked> Non-commercial videos only (no sponsor, affiliate or self-promo)</div>
@@ -293,6 +295,30 @@ function refresh(){const keep=$('fNiche').value,niches=[...new Set(M().map(({r})
  if(niches.includes(keep))$('fNiche').value=keep;
  $('masterInfo').textContent='✓ master = '+M().length+' unique rows';rollup();tierInfo()}
 ['fNiche','fSig','fMinS'].forEach(i=>$(i).addEventListener('change',tierInfo));
+/* ---- public preview panel ---- */
+const maskEmail=e=>{const s=str(e).trim();const m=s.match(/^([^@])[^@]*@([^.])[^.]*(\..+)$/);return m?m[1]+'•••@'+m[2]+'•••'+m[3]:(s?'•••':'')};
+function previewPanel(){
+ const p=preview(),out=$('pvOut');
+ if(!p){out.innerHTML='<div class="card bad">✗ Export blocked by the leak scan. See the red message above, fix the data, then preview again.</div>';return}
+ const c=p.config,warn=[];
+ if(!c.bridge)warn.push('Apps Script URL is empty: email unlock will not work on the public site.');
+ ['1','2','3'].forEach(t=>{if(!c.links[t])warn.push('T'+t+' product link is empty.');if(!c.prices[t])warn.push('T'+t+' price is empty.')});
+ if(!p.rows.leads.length&&!p.rows.videos.length)warn.push('The preview has 0 rows. Check your imports and filters.');
+ const kb=(JSON.stringify(p).length/1024).toFixed(1);
+ const tier=(n,rows)=>{const cols=rows.length?Object.keys(rows[0]):[],cs=cols.slice(0,6);
+  const sample=rows.slice(0,3).map(r=>cs.map(k=>/email/i.test(k)?maskEmail(r[k]):str(r[k]).slice(0,40)));
+  return `<h2 style="margin-top:12px">Tier ${n} · ${html(c.prices[n]||'no price')} · ${rows.length} rows · ${cols.length} columns</h2><div style="font-size:11.5px;color:#778;margin-bottom:6px">Columns: ${html(cols.join(', ')||'none')}</div>`+(sample.length?tbl(cs,sample):'<div class="warn" style="font-size:12px">No rows in this tier.</div>')};
+ out.innerHTML=`<div class="card" style="border-color:#10b981"><h2>👁 Preview — exactly what preview-data.js will publish</h2>
+ <div class="ok mono" style="font-size:12px">✓ leak scan clean · ${kb} KB · ${p.rows.leads.length} leads and ${p.rows.videos.length} videos shown (of ${p.meta.leads} and ${p.meta.videos} in total)</div>
+ ${warn.map(w=>'<div class="warn" style="font-size:12px;margin-top:6px">⚠ '+html(w)+'</div>').join('')}
+ <h2 style="margin-top:12px">Storefront</h2>${tbl(['Item','Value'],[['Brand',c.brand],['Preview rows',c.rows],['T1 price / link',(c.prices[1]||'—')+' · '+(c.links[1]||'—')],['T2 price / link',(c.prices[2]||'—')+' · '+(c.links[2]||'—')],['T3 price / link',(c.prices[3]||'—')+' · '+(c.links[3]||'—')],['Email unlock',c.bridge?'connected':'NOT connected']])}
+ <h2 style="margin-top:12px">Public leads table (first 10)</h2>${tbl(['Channel','Handle','Niche','Subs','Daily views','Signal','Fit','Evergreen'],p.rows.leads.slice(0,10).map(r=>[r.n,r.h,r.c,fmt(r.s),fmt(r.v),r.g,r.f,r.e]))}
+ <h2 style="margin-top:12px">Public videos table (first 10)</h2>${tbl(['Channel','Niche','Type','Views','Published'],p.rows.videos.slice(0,10).map(r=>[r.n,r.c,r.t,fmt(r.v),r.d]))}
+ <div style="font-size:11.5px;color:#9aa;margin-top:14px">What paying buyers receive, with emails masked here:</div>${tier(1,T1())}${tier(2,T2())}${tier(3,T3())}
+ <div style="margin-top:12px"><button id="pvExport">⬇ Export preview-data.js</button><button id="pvClose" class="g">✕ Close preview</button></div></div>`};
+$('pvBtn').onclick=()=>{previewPanel();$('pvOut').scrollIntoView({behavior:'smooth'})};
+$('pvOut').addEventListener('click',e=>{if(e.target.id==='pvExport')$('dlPreview').click();if(e.target.id==='pvClose')$('pvOut').innerHTML=''});
+
 /* ---- SEO Intel ---- */
 const STOP=new Set('a an the and or but of to in on for with at by from up about as into over after is are was were be been it its this that these those you your i me my we our they them their he she his her not no do does did how what why when where which who will can just so if than then too very vs v get got'.split(' '));
 const med=a=>{if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
@@ -303,10 +329,17 @@ function parseDate(v){const s=str(v).trim();if(!s)return null;
  const m=s.match(/(\d+)\s*(minute|hour|day|week|month|year)s?\s+ago/i);
  if(m){const d=new Date(),n=+m[1],u=m[2].toLowerCase();if(u==='day')d.setDate(d.getDate()-n);else if(u==='week')d.setDate(d.getDate()-7*n);else if(u==='month')d.setMonth(d.getMonth()-n);else if(u==='year')d.setFullYear(d.getFullYear()-n);return d}
  const t=Date.parse(s);return isNaN(t)?null:new Date(t)}
-const nonComm=r=>{if(isSelf(r)||isMon(r))return false;
- const t=(str(r['Primary Signal Type'])+' '+str(r['Brand Signal'])).replace(/un-?sponsored|non-?sponsored|non-?commercial|no\s+sponsor\w*/gi,'');
- return !/sponsor|affiliate|\bpaid\b|promo/i.test(t)};
+const nonComm=r=>{if(isSelf(r))return false;
+ const t=str(r['Primary Signal Type']).toLowerCase().trim(),bs=str(r['Brand Signal']).toLowerCase();
+ if(t==='sponsored_video'||t==='affiliate')return false;
+ if(t==='unsponsored'||/clean|none/.test(bs))return true;
+ const txt=(t+' '+bs).replace(/un-?sponsored|non-?sponsored|non-?commercial|no\s+sponsor\w*/gi,'');
+ return !/sponsor|affiliate|\bpaid\b|promo/i.test(txt)};
+const sigMix=a=>{const c={};a.forEach(r=>{const k=str(r['Primary Signal Type']||r['Brand Signal']).trim()||'(blank)';c[k]=(c[k]||0)+1});return Object.entries(c).sort((x,y)=>y[1]-x[1]).slice(0,4).map(([k,v])=>k+' ×'+v).join(', ')};
 let SEO=null;
+const clamp=x=>Math.max(0,Math.min(100,x));
+const titleCase=s=>str(s).replace(/\b\p{L}/gu,c=>c.toUpperCase());
+const tbl=(h,rows)=>`<div class="scroll"><table><tr>${h.map(x=>'<th>'+html(x)+'</th>').join('')}</tr>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+html(c)+'</td>').join('')+'</tr>').join('')}</table></div>`;
 function seoAnalyze(){
  const kw=$('kwIn').value.trim().toLowerCase(),tk=toks(kw);
  if(!tk.length)return{err:'Type a keyword first, or tap a suggestion.'};
@@ -316,25 +349,34 @@ function seoAnalyze(){
  const vids=all.filter(x=>x.kind==='videos').map(x=>x.r);
  if(!vids.length)return{err:'No videos in the master DB yet. Import a videos report in the Studio tab first.'};
  let m=vids.filter(r=>{const h=(str(r['Video Title'])+' '+str(r['_niche'])).toLowerCase();return tk.every(t=>h.includes(t))});
- const matchedAll=m.length,commN=m.filter(r=>!nonComm(r)).length;
- if(nc)m=m.filter(nonComm);
- m=m.filter(r=>snapOf(r)>=minV);
- if(m.length<5)return{err:'Only '+m.length+' matching videos out of '+vids.length+'. Try a broader keyword (fewer words), untick "non-commercial only", or lower the minimum views.'};
+ const matchedAll=m.length,commN=m.filter(r=>!nonComm(r)).length,mix=sigMix(m);
+ if(matchedAll<5){
+  const nm0=new Map();vids.forEach(r=>{const n=str(r['_niche']);if(n&&tk.some(t=>!STOP.has(t)&&n.toLowerCase().includes(t)))nm0.set(n,(nm0.get(n)||0)+1)});
+  const sug=[...nm0.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([n,c])=>n+' ('+c+')').join(', ');
+  return{err:'“'+kw+'” matches '+matchedAll+' of '+vids.length+' videos in your master data (a keyword needs at least 5). Note: the master total counts videos and leads from every niche.'+(sug?' Related niches you have: '+sug+'.':' Try a shorter keyword.')}}
+ let ncUsed=nc,ncNote='',pool1=m.filter(r=>snapOf(r)>=minV);
+ if(minV>0&&pool1.length<5)return{err:'Only '+pool1.length+' of the '+matchedAll+' matching videos reach '+minV+' views. Lower the minimum views.'};
+ if(nc){const nn=pool1.filter(nonComm);
+  if(nn.length>=5)m=nn;
+  else{ncUsed=false;m=pool1;ncNote='Only '+nn.length+' of '+matchedAll+' matching videos are non-commercial, so all '+pool1.length+' matching videos were analyzed instead. Signals found: '+mix+'.'}}
+ else m=pool1;
  m.sort((a,b)=>snapOf(b)-snapOf(a));
  const top=m.slice(0,topN),rest=m.slice(topN),views=m.map(snapOf),tot=views.reduce((a,b)=>a+b,0)||1;
- const ch=new Map();m.forEach(r=>{const k=str(r['Channel Name']).trim().toLowerCase(),e=ch.get(k)||{name:str(r['Channel Name']).trim(),n:0,v:0};e.n++;e.v+=snapOf(r);ch.set(k,e)});
- const chs=[...ch.entries()].map(([k,e])=>({...e,k,subs:subs.get(k)||0,share:Math.round(e.v/tot*1000)/10})).sort((a,b)=>b.v-a.v);
+ const ck=r=>str(r['Channel Name']).trim().toLowerCase(),subOf=r=>subs.get(ck(r))||0;
+ const ch=new Map(),best=new Map();
+ m.forEach(r=>{const k=ck(r),e=ch.get(k)||{name:str(r['Channel Name']).trim(),n:0,v:0};e.n++;e.v+=snapOf(r);ch.set(k,e);if(!best.has(k))best.set(k,r)});
+ const chs=[...ch.entries()].map(([k,e])=>{const b=best.get(k);return{...e,k,subs:subs.get(k)||0,share:Math.round(e.v/tot*1000)/10,bestTitle:str(b['Video Title']),bestViews:snapOf(b)}}).sort((a,b)=>b.v-a.v);
  const top3=Math.round(chs.slice(0,3).reduce((a,e)=>a+e.v,0)/tot*100),hhi=Math.round(chs.reduce((a,e)=>a+Math.pow(e.v/tot*100,2),0));
  const compLabel=hhi<1500?'Fragmented':hhi<2500?'Moderate':'Concentrated';
- const known=top.filter(r=>subs.get(str(r['Channel Name']).trim().toLowerCase())>0),small=known.filter(r=>subs.get(str(r['Channel Name']).trim().toLowerCase())<50000);
- const breakouts=m.map(r=>{const s=subs.get(str(r['Channel Name']).trim().toLowerCase())||0;return{ch:str(r['Channel Name']),title:str(r['Video Title']),subs:s,views:snapOf(r),ratio:s>0?snapOf(r)/s:0}}).filter(x=>x.subs>0&&x.subs<100000).sort((a,b)=>b.ratio-a.ratio).slice(0,8);
+ const known=top.filter(r=>subOf(r)>0),small=known.filter(r=>subOf(r)<50000);
+ const breakouts=m.map(r=>{const s=subOf(r);return{ch:str(r['Channel Name']),title:str(r['Video Title']),subs:s,views:snapOf(r),ratio:s>0?snapOf(r)/s:0}}).filter(x=>x.subs>0&&x.subs<100000).sort((a,b)=>b.ratio-a.ratio).slice(0,8);
  const titles=top.map(r=>str(r['Video Title']).trim()).filter(Boolean),allT=m.map(r=>str(r['Video Title']).trim()).filter(Boolean),restT=rest.map(r=>str(r['Video Title']).trim()).filter(Boolean);
  const P=a=>({n:a.length,words:med(a.map(t=>toks(t).length)),chars:med(a.map(t=>t.length)),
   num:pct(a.filter(t=>/\d/.test(t)).length,a.length),year:pct(a.filter(t=>/\b(19|20)\d\d\b/.test(t)).length,a.length),
   q:pct(a.filter(t=>/\?|^(how|why|what|when|which|can|should|is|are|do|does)\b/i.test(t)).length,a.length),
   br:pct(a.filter(t=>/[\[\](){}|]/.test(t)).length,a.length),howto:pct(a.filter(t=>/\bhow to\b/i.test(t)).length,a.length),
   caps:pct(a.filter(t=>/\b[A-Z]{3,}\b/.test(t)).length,a.length),
-  kwFirst:pct(a.filter(t=>{const w=toks(t).slice(0,3).join(' ');return w.includes(kw)||tk.every(x=>toks(t).slice(0,3).includes(x))}).length,a.length)});
+  kwFirst:pct(a.filter(t=>{const w=toks(t).slice(0,3);return w.join(' ').includes(kw)||tk.every(x=>w.includes(x))}).length,a.length)});
  const pat=P(titles),patAll=P(allT);
  const uni=ts=>ts.filter(w=>w.length>1&&!STOP.has(w)&&!/^\d+$/.test(w)&&!KW.has(w));
  const bi=ts=>{const o=[];for(let i=0;i<ts.length-1;i++){const a=ts[i],b=ts[i+1];if(STOP.has(a)||STOP.has(b)||a.length<2||b.length<2)continue;if(KW.has(a)&&KW.has(b))continue;o.push(a+' '+b)}return o};
@@ -343,47 +385,91 @@ function seoAnalyze(){
  const words=rank(uni),bigrams=rank(bi);
  const now=Date.now(),B=[['Under 30 days',30],['1–3 months',90],['3–12 months',365],['1–3 years',1095],['Over 3 years',1e9]],ages=B.map(([l])=>({l,c:0}));let dated=0;
  top.forEach(r=>{const d=parseDate(r['Published Date']);if(!d)return;dated++;const days=(now-d.getTime())/864e5;for(let i=0;i<B.length;i++)if(days<=B[i][1]){ages[i].c++;break}});
+ const ever=dated>=5?pct(ages[3].c+ages[4].c,dated):null,fresh=dated>=5?pct(ages[0].c+ages[1].c,dated):null;
  const nm=new Map();m.forEach(r=>{const k=r['_niche'];if(k)nm.set(k,(nm.get(k)||0)+1)});
  const niches=[...nm.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5);
- const ins=[];
- ins.push(`Competition is ${compLabel.toLowerCase()}: ${chs.length} channels share ${m.length} matching videos, and the top 3 hold ${top3}% of views.`);
- ins.push(top3<35?'No channel owns this keyword. A consistent newcomer can realistically earn a place.':top3>=60?'A few channels dominate the head keyword. Aim at the long-tail phrases below instead.':'Mixed picture: a few strong channels, but room beside them.');
- if(known.length>=5)ins.push(`${pct(small.length,known.length)}% of top videos (${small.length} of ${known.length} with known size) come from channels under 50K subscribers. ${pct(small.length,known.length)>=35?'Small channels can win here.':'Larger channels hold most top spots.'}`);
- const flags=[['numbers',pat.num],['a year',pat.year],['a question or how/why/what opener',pat.q],['brackets or pipes',pat.br],['"how to"',pat.howto],['an ALL-CAPS word',pat.caps]].filter(x=>x[1]>=40);
- ins.push(`Winning titles run about ${pat.words} words (${pat.chars} characters). ${pat.kwFirst>=50?'Most put the keyword in the first three words. ':''}${flags.length?'40%+ of them use: '+flags.map(f=>f[0]+' ('+f[1]+'%)').join(', ')+'.':'No single format dominates.'}`);
- if(dated>=5){const old=ages[3].c+ages[4].c,fresh=ages[0].c+ages[1].c;ins.push(pct(old,dated)>=50?`${pct(old,dated)}% of top videos are over a year old, so this is evergreen demand.`:pct(fresh,dated)>=50?`${pct(fresh,dated)}% of top videos are under 3 months old, so this niche rewards fresh, frequent uploads.`:'Top videos are spread across ages: both evergreen and fresh content perform.')}
+ /* benchmarks by channel size */
+ const q9=(a,p)=>a.length?a[Math.min(a.length-1,Math.floor(p*(a.length-1)))]:0;
+ const sV=m.filter(r=>{const s=subOf(r);return s>0&&s<50000}).map(snapOf).sort((a,b)=>a-b),bV=m.filter(r=>subOf(r)>=50000).map(snapOf).sort((a,b)=>a-b);
+ const bench={smallN:sV.length,smallMed:med(sV),smallP90:q9(sV,.9),bigN:bV.length,bigMed:med(bV),bigP90:q9(bV,.9)};
+ /* opportunity index: 4 visible factors, fixed weights */
+ const allV=vids.map(snapOf).sort((a,b)=>a-b),mv=med(views);let lo=0,hi=allV.length;while(lo<hi){const mid=(lo+hi)>>1;if(allV[mid]<=mv)lo=mid+1;else hi=mid}
+ const demand=Math.round(lo/allV.length*100),entry=known.length>=5?pct(small.length,known.length):null;
+ const F=[{k:'Demand',w:35,v:demand,note:'A typical matching video out-performs '+demand+'% of all videos in your dataset.'},
+  {k:'Open field',w:30,v:100-top3,note:'The top 3 channels hold '+top3+'% of matching views.'},
+  {k:'Entry ease',w:20,v:entry==null?50:entry,note:entry==null?'Not enough channel-size data, so a neutral 50 is used.':entry+'% of top videos come from channels under 50K subscribers.'},
+  {k:'Evergreen',w:15,v:ever==null?50:ever,note:ever==null?'Not enough readable dates, so a neutral 50 is used.':ever+'% of top videos are over a year old.'}];
+ const idx=Math.round(F.reduce((a,f)=>a+f.v*f.w/100,0));
+ const grade=idx>=75?'Strong':idx>=60?'Promising':idx>=40?'Moderate':'Tough';
+ const blurb={Strong:'Healthy demand and an open field. A good niche to commit to.',Promising:'Real opportunity with some barriers. Pick a specific angle.',Moderate:'Workable, but contested or modest in demand. Differentiate sharply.',Tough:'Crowded or low in demand compared with the rest of your data. Consider a sub-niche.'}[grade];
+ /* title formulas, only from patterns actually present */
+ const K=titleCase(kw),W=words.slice(0,3).map(x=>titleCase(x.w)),Bg=bigrams.length?titleCase(bigrams[0].w):'',Y=new Date().getFullYear();
+ const nums={};titles.forEach(t=>{const mm=t.match(/\b(\d{1,2})\b/);if(mm)nums[mm[1]]=(nums[mm[1]]||0)+1});const nTop=Object.entries(nums).sort((a,b)=>b[1]-a[1])[0];
+ const formulas=[{f:`${K} ${W[0]||'[angle]'}: [specific outcome]`,u:pat.kwFirst,t:'keyword in the first three words'}];
+ if(pat.num>=25)formulas.push({f:`${nTop?nTop[0]:'[Number]'} ${K} ${Bg&&!Bg.toLowerCase().includes(kw)?Bg:(W[0]||'[angle]')} [outcome]`,u:pat.num,t:'number in the title'});
+ if(pat.howto>=15)formulas.push({f:`How to ${K} ${W[0]||''} ${W[1]||''}`.replace(/\s+/g,' ').trim(),u:pat.howto,t:'“how to” titles'});
+ const mods=[['a year, e.g. ('+Y+')',pat.year],['brackets or a pipe',pat.br],['one ALL-CAPS word',pat.caps],['a question opener',pat.q]].filter(x=>x[1]>=25);
+ /* action plan: every line is a rule filled with measured numbers */
+ const flags=[['numbers',pat.num],['a year',pat.year],['a question opener',pat.q],['brackets or pipes',pat.br],['“how to”',pat.howto],['an ALL-CAPS word',pat.caps]].filter(x=>x[1]>=40);
+ const lt=bigrams.slice(0,3).map(b=>'“'+b.w+'”').join(', '),commPct=pct(commN,matchedAll),act=[];
+ act.push(top3<35?`Go for the head keyword “${kw}” directly. No channel dominates it, so a consistent series can earn rankings.`:top3>=60?`Avoid the head keyword, because a few channels own it. Build around long-tail phrases${lt?': '+lt:''}.`:`Pair “${kw}” with a specific angle${lt?', such as '+lt:''}, instead of a broad title.`);
+ act.push(`Keep titles near ${pat.words} words (${pat.chars} characters).${flags.length?' Winners often use '+flags.map(f=>f[0]).join(', ')+'.':''}`);
+ if(bench.smallN>=3)act.push(`Set realistic targets: videos from channels under 50K subscribers have a median of ${fmt(bench.smallMed)} views here, and the top 10% reach ${fmt(bench.smallP90)}.`);
+ if(ever!=null)act.push(ever>=50?'Make durable, search-friendly guides. Most winners are over a year old, so they keep earning.':fresh>=50?'Publish fast and often. Most winners are under 3 months old, so this topic rewards freshness.':'Mix evergreen guides with timely uploads. Winners come from both.');
+ if(breakouts.length)act.push('Study these small-channel breakouts first: '+[...new Set(breakouts.map(b=>b.ch))].slice(0,3).join(', ')+'.');
+ act.push(commPct<20?'Few matching videos carry sponsor or affiliate signals, so this space is mostly organic.':`Sponsor or affiliate signals appear on ${commPct}% of matching videos, so brand monetization is already visible here.`);
+ /* supporting findings */
+ const ins=[`Competition is ${compLabel.toLowerCase()}: ${chs.length} channels share ${m.length} matching videos, and the top 3 hold ${top3}% of views.`];
+ if(known.length>=5)ins.push(`${pct(small.length,known.length)}% of top videos (${small.length} of ${known.length} with known size) come from channels under 50K subscribers.`);
+ ins.push(`Winning titles run about ${pat.words} words. ${flags.length?'40%+ use: '+flags.map(f=>f[0]+' ('+f[1]+'%)').join(', ')+'.':'No single format dominates.'}`);
  const gap=words.filter(x=>x.lift&&x.lift>=1.5&&x.c>=3).slice(0,6).map(x=>x.w);
- if(gap.length)ins.push('Words over-represented in the winners versus the rest: '+gap.join(', ')+'.');
- ins.push(`${pct(commN,matchedAll)}% of matching videos carry sponsor or affiliate signals. ${pct(commN,matchedAll)<20?'The space is mostly organic and editorial.':'Brands already compete here.'}`);
- const warn=[];if(m.length<30)warn.push('Small sample ('+m.length+' videos): treat patterns as hints, not conclusions.');
+ if(gap.length)ins.push('Words over-represented in winners versus the rest: '+gap.join(', ')+'.');
+ const warn=[];if(ncNote)warn.push(ncNote);if(m.length<30)warn.push('Small sample ('+m.length+' videos): treat patterns as hints, not conclusions.');
  if(dated<top.length*0.6)warn.push('Publish dates were readable for only '+dated+' of '+top.length+' top videos, so age findings are partial.');
  if(!known.length)warn.push('No subscriber data matched these channels. Import a leads report to unlock channel-size insights.');
- return{kw,pool:vids.length,matched:matchedAll,commPct:pct(commN,matchedAll),nc,n:m.length,topN:top.length,nChan:chs.length,top3,hhi,compLabel,
-  medViews:med(views),meanViews:tot/m.length,medDaily:med(m.map(r=>num(r['Avg Daily Views (Lifetime)'])).filter(x=>x>0)),
-  channels:chs.slice(0,10),breakouts,small:{s:small.length,k:known.length},pat,patAll,words,bigrams,ages,dated,niches,ins,warn,top}}
+ return{kw,pool:vids.length,matched:matchedAll,commPct,nc:ncUsed,n:m.length,topN:top.length,nChan:chs.length,top3,hhi,compLabel,
+  medViews:med(views),medDaily:med(m.map(r=>num(r['Avg Daily Views (Lifetime)'])).filter(x=>x>0)),
+  channels:chs.slice(0,10),breakouts,bench,pat,patAll,words,bigrams,ages,dated,niches,ins,warn,top,
+  idx,grade,blurb,F,formulas,mods,act,date:today()}}
 function seoHtml(R){
- const k=(l,v)=>`<div style="flex:1;min-width:92px;background:#101017;border:1px solid #2a2a35;border-radius:10px;padding:8px"><div style="font-size:10px;color:#778;text-transform:uppercase">${l}</div><div style="font-size:16px;font-weight:700">${v}</div></div>`;
- const tb=(h,rows)=>`<div class="scroll"><table><tr>${h.map(x=>'<th>'+x+'</th>').join('')}</tr>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+html(c)+'</td>').join('')+'</tr>').join('')}</table></div>`;
- return `<div class="card"><h2>🔎 “${html(R.kw)}” — ${R.n} videos analyzed${R.nc?' (non-commercial only)':''}</h2>
+ const col=R.idx>=75?'#10b981':R.idx>=60?'#84cc16':R.idx>=40?'#f59e0b':'#ef4444';
+ const bar=f=>`<div style="margin:9px 0"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${html(f.k)} <span style="color:#778">· weight ${f.w}%</span></span><b>${Math.round(f.v)}</b></div><div style="height:7px;background:#23232e;border-radius:6px;overflow:hidden"><div style="width:${clamp(f.v)}%;height:100%;background:${col}"></div></div><div style="font-size:11px;color:#778;margin-top:2px">${html(f.note)}</div></div>`;
+ const sec=(t,b)=>`<div class="card"><h2>${t}</h2>${b}</div>`;
+ const ol=a=>'<ol style="margin:0 0 0 18px;padding:0;font-size:13px;line-height:1.55">'+a.map(x=>'<li style="margin-bottom:6px">'+html(x)+'</li>').join('')+'</ol>';
+ const b=R.bench,P=R.pat,A=R.patAll;
+ return `<div class="card" style="border-color:#6d5be8;background:linear-gradient(160deg,#1c1936,#16161d)">
+ <div style="display:flex;justify-content:space-between;font-size:10px;letter-spacing:.14em;color:#a78bfa" class="mono"><span>★ PREMIUM SEO INTELLIGENCE</span><span style="color:#778">${html(R.date)}</span></div>
+ <div style="font-size:21px;font-weight:800;margin:8px 0 2px">“${html(R.kw)}”</div>
+ <div style="font-size:11.5px;color:#9aa">${R.n} videos · ${R.nChan} channels${R.nc?' · non-commercial only':''}</div>
+ <div style="display:flex;gap:14px;align-items:center;margin:12px 0"><div style="font-size:48px;font-weight:800;line-height:1;color:${col}">${R.idx}</div><div><div style="font-weight:700;font-size:15px">${R.grade} opportunity</div><div style="font-size:12px;color:#9aa">${html(R.blurb)}</div></div></div>
  ${R.warn.map(w=>'<div class="warn" style="font-size:12px;margin-bottom:6px">⚠ '+html(w)+'</div>').join('')}
- <div class="row" style="margin-bottom:10px">${k('Competition',R.compLabel)}${k('Top-3 share',R.top3+'%')}${k('Channels',R.nChan)}${k('Median views',fmt(R.medViews))}${k('Median daily',fmt(R.medDaily))}</div>
- <h2>Key insights</h2><ul style="margin:0 0 12px 18px;padding:0;font-size:13px;line-height:1.5">${R.ins.map(i=>'<li>'+html(i)+'</li>').join('')}</ul>
- <h2>Who owns it (top channels)</h2>${tb(['Channel','Videos','Views','Share','Subs'],R.channels.map(c=>[c.name,c.n,fmt(c.v),c.share+'%',c.subs?fmt(c.subs):'n/a']))}
- ${R.breakouts.length?'<h2 style="margin-top:12px">Small-channel breakouts (views ÷ subs)</h2>'+tb(['Channel','Subs','Views','×','Title'],R.breakouts.map(b=>[b.ch,fmt(b.subs),fmt(b.views),b.ratio.toFixed(1)+'×',b.title.slice(0,60)])):''}
- <h2 style="margin-top:12px">Title patterns in the top ${R.topN}</h2>${tb(['Pattern','Top','All matched'],[['Median words',R.pat.words,R.patAll.words],['Median characters',R.pat.chars,R.patAll.chars],['Has a number',R.pat.num+'%',R.patAll.num+'%'],['Has a year',R.pat.year+'%',R.patAll.year+'%'],['Question / how-why-what',R.pat.q+'%',R.patAll.q+'%'],['Brackets or pipes',R.pat.br+'%',R.patAll.br+'%'],['“how to”',R.pat.howto+'%',R.patAll.howto+'%'],['ALL-CAPS word',R.pat.caps+'%',R.patAll.caps+'%'],['Keyword in first 3 words',R.pat.kwFirst+'%',R.patAll.kwFirst+'%']])}
- <h2 style="margin-top:12px">Words in winning titles</h2>${tb(['Word','In top','Share','Lift'],R.words.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'×':'n/a']))}
- <h2 style="margin-top:12px">Phrases in winning titles</h2>${tb(['Phrase','In top','Share','Lift'],R.bigrams.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'×':'n/a']))}
- ${R.dated>=5?'<h2 style="margin-top:12px">Age of top videos</h2>'+tb(['Age','Videos'],R.ages.map(a=>[a.l,a.c+' ('+pct(a.c,R.dated)+'%)'])):''}
- ${R.niches.length?'<h2 style="margin-top:12px">Niche tags</h2>'+tb(['Niche','Videos'],R.niches):''}
- <div style="font-size:11px;color:#778;margin-top:12px">Computed by fixed JavaScript rules (counts, medians, percentages); no AI. Built only from your imported data (${R.pool} videos in master). Not YouTube search volume. Lift = how much more often a term appears in top titles than in the rest.</div></div>`}
-function seoMd(R){const t=(h,rows)=>['| '+h.join(' | ')+' |','|'+h.map(()=>'---').join('|')+'|'].concat(rows.map(r=>'| '+r.map(c=>str(c).replace(/\|/g,'/')).join(' | ')+' |')).join('\n');
- return ['# SEO Intelligence — “'+R.kw+'”','_Author: Olanrewaju Sodiq · YouTube Intel Studio · '+today()+'_','',
- R.n+' videos analyzed'+(R.nc?' (non-commercial only)':'')+' from '+R.pool+' in master. Competition: **'+R.compLabel+'**, top-3 share '+R.top3+'%.','',
- ...R.warn.map(w=>'> ⚠ '+w),'','## Key insights',...R.ins.map(i=>'- '+i),'','## Top channels',t(['Channel','Videos','Views','Share','Subs'],R.channels.map(c=>[c.name,c.n,fmt(c.v),c.share+'%',c.subs?fmt(c.subs):'n/a'])),'',
- ...(R.breakouts.length?['## Small-channel breakouts',t(['Channel','Subs','Views','Ratio','Title'],R.breakouts.map(b=>[b.ch,fmt(b.subs),fmt(b.views),b.ratio.toFixed(1)+'x',b.title.slice(0,70)])),'']:[]),
- '## Title patterns (top '+R.topN+' vs all matched)',t(['Pattern','Top','All'],[['Median words',R.pat.words,R.patAll.words],['Median characters',R.pat.chars,R.patAll.chars],['Number',R.pat.num+'%',R.patAll.num+'%'],['Year',R.pat.year+'%',R.patAll.year+'%'],['Question',R.pat.q+'%',R.patAll.q+'%'],['Brackets/pipes',R.pat.br+'%',R.patAll.br+'%'],['how to',R.pat.howto+'%',R.patAll.howto+'%'],['ALL-CAPS',R.pat.caps+'%',R.patAll.caps+'%'],['Keyword first 3 words',R.pat.kwFirst+'%',R.patAll.kwFirst+'%']]),'',
- '## Winning words',t(['Word','In top','Share','Lift'],R.words.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'x':'n/a'])),'','## Winning phrases',t(['Phrase','In top','Share','Lift'],R.bigrams.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'x':'n/a'])),'',
- ...(R.dated>=5?['## Age of top videos',t(['Age','Videos'],R.ages.map(a=>[a.l,a.c])),'']:[]),
+ ${R.F.map(bar).join('')}
+ <div style="font-size:10.5px;color:#667;margin-top:8px">Opportunity index = weighted average of the four factors above (0–100). Fixed formula, no AI.</div></div>
+ ${sec('🎯 Action plan',ol(R.act))}
+ ${sec('✍️ Title formulas (fill the brackets)',tbl(['Formula','Used by winners'],R.formulas.map(f=>[f.f,f.u+'% · '+f.t]))+`<div style="font-size:12px;color:#9aa;margin-top:8px">Aim for about ${P.words} words. ${R.mods.length?'Modifiers winners use: '+html(R.mods.map(x=>x[0]+' ('+x[1]+'%)').join(', '))+'.':''} Test variations; do not copy titles.</div>`)}
+ ${sec('🕵️ Competitor watchlist',tbl(['Channel','Subs','Videos','Share','Best video'],R.channels.slice(0,6).map(c=>[c.name,c.subs?fmt(c.subs):'n/a',c.n,c.share+'%',c.bestTitle.slice(0,48)+' ('+fmt(c.bestViews)+')'])))}
+ ${R.breakouts.length?sec('🚀 Small-channel breakouts (views ÷ subscribers)',tbl(['Channel','Subs','Views','×','Title'],R.breakouts.map(x=>[x.ch,fmt(x.subs),fmt(x.views),x.ratio.toFixed(1)+'×',x.title.slice(0,56)]))):''}
+ ${(b.smallN>=3||b.bigN>=3)?sec('📏 What to expect, by channel size',tbl(['Channel size','Videos','Median views','Top 10%'],[['Under 50K subs',b.smallN,fmt(b.smallMed),fmt(b.smallP90)],['50K+ subs',b.bigN,fmt(b.bigMed),fmt(b.bigP90)]])):''}
+ ${sec('📚 Evidence',`<h2>Key findings</h2><ul style="margin:0 0 12px 18px;padding:0;font-size:13px;line-height:1.5">${R.ins.map(i=>'<li>'+html(i)+'</li>').join('')}</ul>
+ <h2>Title patterns in the top ${R.topN}</h2>${tbl(['Pattern','Top','All matched'],[['Median words',P.words,A.words],['Median characters',P.chars,A.chars],['Has a number',P.num+'%',A.num+'%'],['Has a year',P.year+'%',A.year+'%'],['Question / how-why-what',P.q+'%',A.q+'%'],['Brackets or pipes',P.br+'%',A.br+'%'],['“how to”',P.howto+'%',A.howto+'%'],['ALL-CAPS word',P.caps+'%',A.caps+'%'],['Keyword in first 3 words',P.kwFirst+'%',A.kwFirst+'%']])}
+ <h2 style="margin-top:12px">Winning words</h2>${tbl(['Word','In top','Share','Lift'],R.words.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'×':'n/a']))}
+ <h2 style="margin-top:12px">Winning phrases</h2>${tbl(['Phrase','In top','Share','Lift'],R.bigrams.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'×':'n/a']))}
+ ${R.dated>=5?'<h2 style="margin-top:12px">Age of top videos</h2>'+tbl(['Age','Videos'],R.ages.map(a=>[a.l,a.c+' ('+pct(a.c,R.dated)+'%)'])):''}
+ ${R.niches.length?'<h2 style="margin-top:12px">Niche tags</h2>'+tbl(['Niche','Videos'],R.niches):''}`)}
+ <div style="font-size:11px;color:#778;margin:0 2px 14px">Computed by fixed JavaScript rules (counts, medians, percentages); no AI. Built only from your imported data (${R.pool} videos in master). Not YouTube search volume. Lift = how much more often a term appears in top titles than in the rest. Author: Olanrewaju Sodiq.</div>`}
+function seoMd(R){const t=(h,rows)=>['| '+h.join(' | ')+' |','|'+h.map(()=>'---').join('|')+'|'].concat(rows.map(r=>'| '+r.map(c=>str(c).replace(/\|/g,'/')).join(' | ')+' |')).join('\n'),P=R.pat,A=R.patAll,b=R.bench;
+ return ['# ★ Premium SEO Intelligence — “'+R.kw+'”','_Author: Olanrewaju Sodiq · YouTube Intel Studio · '+R.date+'_','',
+ '## Opportunity index: **'+R.idx+'/100 — '+R.grade+'**','',R.blurb,'',R.n+' videos · '+R.nChan+' channels'+(R.nc?' · non-commercial only':'')+' · '+R.pool+' videos in master.','',
+ ...R.warn.map(w=>'> ⚠ '+w),'',t(['Factor','Weight','Score','Why'],R.F.map(f=>[f.k,f.w+'%',Math.round(f.v),f.note])),'',
+ '## Action plan',...R.act.map((a,i)=>(i+1)+'. '+a),'',
+ '## Title formulas',t(['Formula','Used by winners'],R.formulas.map(f=>[f.f,f.u+'% · '+f.t])),'',
+ 'Aim for about '+P.words+' words.'+(R.mods.length?' Modifiers winners use: '+R.mods.map(x=>x[0]+' ('+x[1]+'%)').join(', ')+'.':''),'',
+ '## Competitor watchlist',t(['Channel','Subs','Videos','Share','Best video'],R.channels.slice(0,6).map(c=>[c.name,c.subs?fmt(c.subs):'n/a',c.n,c.share+'%',c.bestTitle.slice(0,60)+' ('+fmt(c.bestViews)+')'])),'',
+ ...(R.breakouts.length?['## Small-channel breakouts',t(['Channel','Subs','Views','Ratio','Title'],R.breakouts.map(x=>[x.ch,fmt(x.subs),fmt(x.views),x.ratio.toFixed(1)+'x',x.title.slice(0,70)])),'']:[]),
+ ...((b.smallN>=3||b.bigN>=3)?['## What to expect by channel size',t(['Channel size','Videos','Median views','Top 10%'],[['Under 50K subs',b.smallN,fmt(b.smallMed),fmt(b.smallP90)],['50K+ subs',b.bigN,fmt(b.bigMed),fmt(b.bigP90)]]),'']:[]),
+ '## Evidence','',...R.ins.map(i=>'- '+i),'',t(['Pattern','Top '+R.topN,'All matched'],[['Median words',P.words,A.words],['Median characters',P.chars,A.chars],['Number',P.num+'%',A.num+'%'],['Year',P.year+'%',A.year+'%'],['Question',P.q+'%',A.q+'%'],['Brackets/pipes',P.br+'%',A.br+'%'],['how to',P.howto+'%',A.howto+'%'],['ALL-CAPS',P.caps+'%',A.caps+'%'],['Keyword first 3 words',P.kwFirst+'%',A.kwFirst+'%']]),'',
+ '### Winning words',t(['Word','In top','Share','Lift'],R.words.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'x':'n/a'])),'','### Winning phrases',t(['Phrase','In top','Share','Lift'],R.bigrams.map(w=>[w.w,w.c,w.tp+'%',w.lift?w.lift+'x':'n/a'])),'',
+ ...(R.dated>=5?['### Age of top videos',t(['Age','Videos'],R.ages.map(a=>[a.l,a.c])),'']:[]),
  '_Computed by fixed JavaScript rules; no AI. Built only from imported data; not YouTube search volume._'].join('\n')}
 function seoRun(){const R=seoAnalyze();if(R.err){SEO=null;$('seoOut').innerHTML='<div class="card warn">'+html(R.err)+'</div>';return}SEO=R;$('seoOut').innerHTML=seoHtml(R)}
 function seoChips(){const v=M().filter(x=>x.kind==='videos').map(x=>x.r);if(!v.length){$('kwChips').innerHTML='<span style="color:#778;font-size:12px">Import a videos report to get keyword suggestions.</span>';return}
