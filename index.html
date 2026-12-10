@@ -52,6 +52,7 @@ body::after{content:"Olanrewaju Sodiq";position:fixed;inset:0;display:flex;align
 <div class="card"><h2>3 · Aggregate</h2>
 <div class="row"><div><select id="period"><option value="week">Weekly rollup</option><option value="month">Monthly rollup</option></select></div></div>
 <div class="scroll"><table id="rollup"></table></div>
+<div id="reconcile" class="mono" style="font-size:12px;margin-top:8px"></div>
 <button id="buildMaster">🔗 Rebuild master DB (latest batch wins per key)</button> <span id="masterInfo" class="mono"></span></div>
 
 <div class="card"><h2>4 · Export filters (custom buyer reports)</h2>
@@ -220,11 +221,36 @@ const C=b=>{let c=CLEAN.get(b.id);if(!c){c=cleaned(b);CLEAN.set(b.id,c)}return c
 $('applyClean').onclick=()=>{invalidate();let n=0;BATCHES.forEach(b=>n+=C(b).length);$('cleanInfo').textContent='✓ '+n+' clean rows / '+BATCHES.length+' batches';refresh()};
 
 /* ---- aggregate ---- */
-function rollup(){const m={};BATCHES.filter(b=>b.include).forEach(b=>{const p=periodOf(b.date);const e=m[p]||(m[p]={p,b:0,rows:0,ch:new Set(),mon:0,cl:0});
- e.b++;const rows=C(b);e.rows+=rows.length;rows.forEach(r=>{e.ch.add(str(r['Channel Name']).toLowerCase());if(isMon(r))e.mon++;if(isClean(r))e.cl++})});
- const list=Object.values(m).sort((a,b)=>a.p.localeCompare(b.p)).map(e=>({p:e.p,b:e.b,rows:e.rows,ch:e.ch.size,mon:e.rows?(e.mon/e.rows*100).toFixed(1):'0.0',cl:e.rows?(e.cl/e.rows*100).toFixed(1):'0.0'}));
- $('rollup').innerHTML='<tr><th>Period</th><th>Batches</th><th>Rows</th><th>Unique channels</th><th>Sponsored %</th><th>Clean %</th></tr>'+
-  (list.length?list.map(e=>`<tr><td class="mono">${html(e.p)}</td><td>${e.b}</td><td>${e.rows}</td><td>${e.ch}</td><td>${e.mon}%</td><td>${e.cl}%</td></tr>`).join(''):'<tr><td colspan="6" style="color:#778">Nothing to roll up yet.</td></tr>');
+const hasEmail=r=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(str(r['Email']).trim());
+function rollup(){const m={};let totRows=0,totDup=0;
+ BATCHES.filter(b=>b.include).forEach(b=>{const p=periodOf(b.date);const e=m[p]||(m[p]={p,b:0,rows:0,vid:0,ch:new Set(),perCh:new Map(),mon:0,cl:0,aff:0,unlab:0,flag:0,small:0,known:0});
+  e.b++;const rows=C(b);const seen=new Set();e.rows+=rows.length;totRows+=rows.length;
+  rows.forEach(r=>{const nm=str(r['Channel Name']).trim().toLowerCase(),key=keyOf(b.kind,r);
+   if(seen.has(key))totDup++;seen.add(key);
+   e.ch.add(nm);e.perCh.set(nm,(e.perCh.get(nm)||0)+1);
+   if(hasFlag(r))e.flag++;
+   if(b.kind==='videos'){e.vid++;const t=sigTypeOf(r);if(t==='sponsored')e.mon++;else if(t==='clean')e.cl++;else if(t==='affiliate')e.aff++;else e.unlab++;
+    const s=subsOf(r);if(s>0){e.known++;if(s<100000)e.small++}}});});
+ const pctOf=(n,d)=>d?(n/d*100).toFixed(1):'0.0';
+ const list=Object.values(m).sort((a,b)=>a.p.localeCompare(b.p)).map(e=>{const dupCh=[...e.perCh.values()].filter(n=>n>1).length;
+  return{p:e.p,b:e.b,rows:e.rows,vid:e.vid,ch:e.ch.size,dupCh,dupRate:e.rows?Math.round(dupCh/e.ch.size*1000)/10:0,monCount:e.mon,clCount:e.cl,affCount:e.aff,unlabCount:e.unlab,flagCount:e.flag,
+   mon:pctOf(e.mon,e.vid),cl:pctOf(e.cl,e.vid),aff:pctOf(e.aff,e.vid),unlab:pctOf(e.unlab,e.vid),knownCount:e.vid?Math.round(e.known/e.vid*100):0,smallCount:e.known?Math.round(e.small/e.known*100):0}});
+ $('rollup').innerHTML='<tr><th>Period</th><th>Batches</th><th>Rows<br>(videos+leads)</th><th>Videos</th><th>Unique channels</th><th>Channels seen<br>more than once</th><th>Sponsored %<br>(of videos)</th><th>Affiliate %<br>(of videos)</th><th>Clean %<br>(of videos)</th><th>Not labelled %</th><th>Flagged rows</th><th>Known size %<br>(of videos)</th><th>Under 100K %<br>(of known)</th></tr>'+
+  (list.length?list.map(e=>`<tr><td class="mono">${html(e.p)}</td><td>${e.b}</td><td>${e.rows}</td><td>${e.vid}</td><td>${e.ch}</td><td>${e.dupCh} (${e.dupRate}%)</td><td>${e.mon}%</td><td>${e.aff}%</td><td>${e.cl}%</td><td>${e.unlab}%</td><td>${e.flagCount}</td><td>${e.knownCount}%</td><td>${e.smallCount}%</td></tr>`).join(''):'<tr><td colspan="13" style="color:#778">Nothing to roll up yet.</td></tr>');
+ const mast=M(),mVid=mast.filter(x=>x.kind==='videos').length,mLead=mast.length-mVid;
+ const t1=T1().length,t2=T2().length,t3=T3().length,fsum=t1+t2+t3;
+ const emails=M().filter(x=>x.kind==='leads'&&hasEmail(x.r)).length;
+ const cats={};mast.forEach(x=>{const c=str(x.r['_niche']).trim()||'(blank)';cats[c]=(cats[c]||0)+1});
+ const catList=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>k+' '+v+' ('+(mast.length?Math.round(v/mast.length*100):0)+'%)').join(' · ')||'none';
+ const lines=[];
+ lines.push('Reconciliation check (master, not per period):');
+ lines.push('· Tight rows over all batches: '+totRows+' · Master rows after remove of duplicates: '+mast.length+' · Removed as duplicates: '+totDup+' · '+ (totRows-totDup===mast.length?'✓ totals agree':'✗ totals do not agree — investigate'));
+ lines.push('· Videos in master: '+mVid+' · Leads in master: '+mLead+' · Should be: videos + leads = '+ (mVid+mLead)+' — master is '+mast.length+(mVid+mLead===mast.length?' ✓':' ✗'));
+ lines.push('· T1 '+t1+' + T2 '+t2+' + T3 '+t3+' = '+fsum+'. T3 repeats the T1 videos with extra columns. So T1+T2+T3 counts videos twice. Use T1+T2 = '+(t1+t2)+' for the master total. Master here is '+mast.length+(t1+t2===mast.length?' ✓':' — note: the current filter may change these numbers'));
+ lines.push('· Emails present on leads in master: '+emails+' of '+mLead+' leads ('+(mLead?Math.round(emails/mLead*100):0)+'%). No check proves an email works. So read this as present, not verified.');
+ lines.push('· Top categories by rows: '+catList);
+ lines.push('· Note: sponsored, affiliate and clean are shown as a share of videos only. Leads have no signal type in this check.');
+ const box=$('reconcile');if(box)box.innerHTML=lines.map(html).join('<br>');
  return list}
 $('period').onchange=()=>{renderBatches();rollup()};
 function buildMaster(){const map=new Map();
@@ -265,9 +291,15 @@ function preview(){const n=Math.max(1,num($('cRows').value)||100);
 $('dlPreview').onclick=()=>{const p=preview();if(!p)return;dl('preview-data.js','window.PREVIEW = '+JSON.stringify(p,null,1)+';','text/javascript');log('preview-data.js exported · '+p.rows.leads.length+' leads, '+p.rows.videos.length+' videos')};
 
 /* ---- markdown rollup ---- */
-$('dlMd').onclick=()=>{const R=rollup();const L=['# '+$('cBrand').value+' — Intelligence Rollup ('+$('period').value+')','','_Author: Olanrewaju Sodiq · Generated '+today()+' from '+BATCHES.filter(b=>b.include).length+' batches_','',
- '| Period | Batches | Rows | Unique channels | Sponsored % | Clean % |','|---|---|---|---|---|---|'].concat(R.map(e=>`| ${e.p} | ${e.b} | ${e.rows} | ${e.ch} | ${e.mon}% | ${e.cl}% |`),
- ['','## Totals','- Master rows: '+M().length,'- T1: '+T1().length+' · T2: '+T2().length+' · T3: '+T3().length]);
+$('dlMd').onclick=()=>{const R=rollup();const totRows=BATCHES.filter(b=>b.include).reduce((s,b)=>s+C(b).length,0);
+ const mast=M(),mVid=mast.filter(x=>x.kind==='videos').length,mLead=mast.length-mVid,t1=T1().length,t2=T2().length,t3=T3().length;
+ const emails=M().filter(x=>x.kind==='leads'&&hasEmail(x.r)).length;
+ const cats={};mast.forEach(x=>{const c=str(x.r['_niche']).trim()||'(blank)';cats[c]=(cats[c]||0)+1});
+ const catList=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k,v])=>k+' '+v+' ('+(mast.length?Math.round(v/mast.length*100):0)+'%)').join(', ')||'none';
+ const L=['# '+$('cBrand').value+' — Intelligence Rollup ('+$('period').value+')','','_Author: Olanrewaju Sodiq · Generated '+today()+' from '+BATCHES.filter(b=>b.include).length+' batches_','',
+ 'Percent rows below use videos only as the base. Leads have no signal type in this check.','',
+ '| Period | Batches | Rows (videos+leads) | Videos | Unique channels | Channels seen more than once | Sponsored % (of videos) | Affiliate % (of videos) | Clean % (of videos) | Not labelled % | Flagged rows | Known size % (of videos) | Under 100K % (of known) |','|---|---|---|---|---|---|---|---|---|---|---|---|---|'].concat(R.map(e=>`| ${e.p} | ${e.b} | ${e.rows} | ${e.vid} | ${e.ch} | ${e.dupCh} (${e.dupRate}%) | ${e.mon}% | ${e.aff}% | ${e.cl}% | ${e.unlab}% | ${e.flagCount} | ${e.knownCount}% | ${e.smallCount}% |`),
+ ['','## Reconciliation','- Rows over all batches before master build: '+totRows,'- Master rows after remove of duplicates: '+mast.length,'- Difference (duplicates removed): '+(totRows-mast.length),'- Videos in master: '+mVid+' · Leads in master: '+mLead+' · Videos + leads = '+(mVid+mLead)+(mVid+mLead===mast.length?' (agrees with master)':' (does not agree with master)'),'- T1 '+t1+' + T2 '+t2+' + T3 '+t3+' = '+(t1+t2+t3)+'. T3 repeats the T1 videos with extra columns, so T1+T2+T3 counts videos twice. Use T1+T2 = '+(t1+t2)+' for the master total.','- Emails present on leads in master: '+emails+' of '+mLead+' leads ('+(mLead?Math.round(emails/mLead*100):0)+'%). Present is not the same as verified. No check proves an email works.','- Top categories by rows: '+catList,'','## What this report can and cannot say','- It describes the data you collected. It does not prove market size or that an opportunity will earn money.','- Sponsored, affiliate and clean shares describe how rows were labelled. Do not use them alone to judge the market.']);
  dl('report-rollup.md',L.join('\n'),'text/markdown')};
 
 /* ---- bridge ---- */
