@@ -72,7 +72,7 @@ body::after{content:"Olanrewaju Sodiq";position:fixed;inset:0;display:flex;align
 <label>Apps Script /exec URL</label><input id="cBridge" placeholder="https://script.google.com/macros/s/…/exec">
 <label>Bridge SECRET</label><input id="cSecret" type="password" autocomplete="off">
 <label>Public site URL</label><input id="cPub" placeholder="https://your-app.vercel.app">
-<div class="row"><div><label>Brand</label><input id="cBrand" value="CreatorIntel"></div><div><label>Preview rows</label><input id="cRows" type="number" value="100"></div></div>
+<div class="row"><div><label>Brand</label><input id="cBrand" value="CreatorIntel"></div><div><label>Preview rows</label><input id="cRows" type="number" value="20"></div></div>
 <div class="row"><div><label>T1 price</label><input id="p1" value="$29"></div><div><label>T2 price</label><input id="p2" value="$79"></div><div><label>T3 price</label><input id="p3" value="$149"></div></div>
 <label>T1 product link</label><input id="l1" placeholder="https://lnr.gumroad.com/l/signals">
 <label>T2 product link</label><input id="l2" placeholder="https://lnr.gumroad.com/l/leads">
@@ -153,6 +153,25 @@ const subsOf=r=>num(r['Subscribers']),snapOf=r=>num(r['Snapshot Views']);
 const isSelf=r=>str(r['Brand Signal']).includes('Self-Promotion');
 const isClean=r=>{const s=str(r['Commercial Signal Status']||r['Brand Signal']);return s.includes('Clean')||s==='None (Clean Video)'||r['Primary Signal Type']==='unsponsored'};
 const isMon=r=>str(r['Commercial Signal Status']).includes('Monetized')||r['Primary Signal Type']==='sponsored_video';
+/* free-sample mix (first 20 pushed rows): spread categories, types and sizes across the sample */
+const sigTypeOf=r=>{const t=str(r['Primary Signal Type']).toLowerCase();if(t.includes('unsponsor')||t.includes('non-sponsor')||t.includes('non sponsor'))return 'clean';if(t.includes('sponsor')||isMon(r))return 'sponsored';if(t.includes('affiliate'))return 'affiliate';if(isClean(r))return 'clean';return 'unlabelled'};
+const hasFlag=r=>/review|flag/i.test(Object.keys(r).filter(k=>k.charAt(0)!=='_').map(k=>k+'='+r[k]).join(' '));
+function mixSample(entries,sizeOf){const n=20,out=[],catCount={},typeCount={},bands=[0,0,0],picked=new Set();
+ const es=entries.filter(e=>e&&e.r);
+ const quota={sponsored:7,affiliate:7,clean:6,unlabelled:0,'':0};
+ const bandOf=e=>{const s=sizeOf(e.r);return s<100000?0:s<1000000?1:2};
+ const score=e=>{const c=str(e.r['_niche']),t=e.type||'',b=bandOf(e);let s=0;
+  if(e.flag)s+=40;
+  s+=(catCount[c]||0)===0?30:-12*(catCount[c]||0);
+  if((catCount[c]||0)>=6)s-=1000;
+  const q=quota[t]!==undefined?quota[t]:n;s+=(typeCount[t]||0)<q?25:-25;
+  s+=bands[b]===0?18:-6*bands[b];
+  return s};
+ const take=e=>{out.push(e);picked.add(e);const c=str(e.r['_niche']);catCount[c]=(catCount[c]||0)+1;const t=e.type||'';typeCount[t]=(typeCount[t]||0)+1;bands[bandOf(e)]++};
+ while(out.length<n&&out.length<es.length){let best=null,bs=-1e12;for(const e of es){if(picked.has(e))continue;const s=score(e);if(s>bs){bs=s;best=e}}if(!best)break;take(best)}
+ return out.map(e=>e.r)}
+function first20Videos(rows){const srows=rows.map(r=>({r,type:sigTypeOf(r),flag:hasFlag(r)}));return mixSample(srows,r=>num(r['Subscribers'])||num(r['Snapshot Views']))}
+function first20Leads(rows){const srows=rows.map(r=>({r,type:'',flag:false}));return mixSample(srows,r=>num(r['Subscribers']))}
 
 /* ---- import ---- */
 $('file').addEventListener('change',e=>{const fs=Array.from(e.target.files);e.target.value='';handleFiles(fs)});
@@ -264,6 +283,20 @@ const bridgeErr=t=>{const s=String(t||'').trim().toLowerCase();if(s.includes('de
 async function testSecret(){const key=$('cSecret').value;if(!key)throw new Error('set SECRET first');
  let r;try{r=await jsonp(q('action=auth&key='+encodeURIComponent(key)))}catch(e){throw new Error(bridgeErr(e.message))}
  if(r&&r.ok===true)return r;throw new Error(bridgeErr(r&&r.error))}
+async function storefrontRows(want){const cfg=want&&want.config?want.config:{};
+ const base=configRows();
+ const keys=['brand','preview_rows','t1_price','t2_price','t3_price','sub_price','t1_link','t2_link','t3_link','sub_link','tagline','public_site_url','batch_date','batch_id'];
+ const merged={};keys.forEach(k=>{merged[k]=base[k]!==undefined?base[k]:''});
+ ['brand','t1_price','t2_price','t3_price','t1_link','t2_link','t3_link'].forEach(k=>{if(cfg[k]!==undefined&&cfg[k]!=='')merged[k]=cfg[k]});
+ if(cfg.tagline!==undefined&&cfg.tagline!=='')merged.tagline=cfg.tagline;
+ if(cfg.public_site_url!==undefined&&cfg.public_site_url!=='')merged.public_site_url=cfg.public_site_url;
+ merged.preview_rows=20;merged.batch_date=today();merged.batch_id=isoWeek(today());
+ return keys.map(k=>[k,merged[k]==null?'':merged[k]])}
+function configRows(){const c={};['cBrand','p1','p2','p3','l1','l2','l3','cPub'].forEach(id=>{const el=$(id);c[{cBrand:'brand',p1:'t1_price',p2:'t2_price',p3:'t3_price',l1:'t1_link',l2:'t2_link',l3:'t3_link',cPub:'public_site_url'}[id]]=el?el.value:''});c.tagline='';return c}
+function sampleReport(r){const rows=(r&&r.rows)||[],cats={},types={sponsored:0,affiliate:0,clean:0,unlabelled:0};
+ rows.forEach(x=>{const c=str(x.category||x.niche).trim()||'(blank)';cats[c]=(cats[c]||0)+1;const t=str(x.type).toLowerCase();if(t.includes('sponsor')&&!t.includes('unsponsor'))types.sponsored++;else if(t.includes('affiliate'))types.affiliate++;else if(t.includes('unsponsor')||t.includes('clean'))types.clean++;else if(!str(x.type))types.unlabelled++});
+ const flat=Object.entries(cats).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' ×'+v).join(', ')||'(none)';
+ return 'count '+rows.length+' · cap '+r.cap+' · total '+r.total+' · categories: '+flat+' · sponsored '+types.sponsored+' · affiliate '+types.affiliate+' · clean video '+types.clean+' · not labelled '+types.unlabelled}
 async function push(sheet,rows){const key=$('cSecret').value;
  const head=[...rows.reduce((s,r)=>{Object.keys(r).forEach(k=>s.add(k));return s},new Set())];if(!head.length)head.push('empty');
  const body=rows.map(r=>head.map(k=>r[k]==null?'':r[k])),CH=1000;
@@ -274,12 +307,21 @@ async function checkCounts(expect){try{const r=await jsonp(q('action=counts'));i
  catch(e){log('CHECK FAIL: '+bridgeErr(e.message));return null}}
 $('pushSheets').onclick=async()=>{if(!bridge())return log('set bridge URL first');if(!$('cSecret').value)return log('set SECRET first');
  const a=T1(),b=T2(),c=T3();$('pushSheets').disabled=true;
- try{await testSecret();log('✓ SECRET accepted — sending rows');await push('T1_signals',a);await push('T2_leads',b);await push('T3_full',c);log('verifying…');await wait(4000);
+ const lead20=first20Leads(b),vid20=first20Videos(a);
+ const aM=vid20.concat(a.filter(r=>!vid20.includes(r))),bM=lead20.concat(b.filter(r=>!lead20.includes(r)));
+ try{await testSecret();log('✓ SECRET accepted — sending rows');
+  await push('T1_signals',aM);await push('T2_leads',bM);await push('T3_full',c);
+  await push('storefront_config',storefrontRows().map((r,i)=>({key:r[0],value:r[1]})));
+  log('verifying…');await wait(4000);
   const want={T1_signals:a.length,T2_leads:b.length,T3_full:c.length};
   const got=await checkCounts(want);
   const bad=['T1_signals','T2_leads','T3_full'].filter(s=>!got||got[s]!==want[s]);
   if(bad.length)throw new Error('row counts do not match for '+bad.join(', ')+' — rows were sent but the sheet does not show them. Check the SECRET matches, the deployment is Anyone with a NEW VERSION, and SPREADSHEET_ID points at your sheet');
-  log('✓ SENT T1_signals · '+a.length+' rows · T2_leads · '+b.length+' rows · T3_full · '+c.length+' rows')}
+  log('✓ SENT T1_signals · '+a.length+' rows · T2_leads · '+b.length+' rows · T3_full · '+c.length+' rows');
+  try{const sf=await jsonp(q('action=get_storefront'));const ss=await jsonp(q('action=get_sample_signals&n=20'));const sl=await jsonp(q('action=get_sample_leads&n=20'));
+   if(sf&&!sf.error)log('storefront preview_rows: '+sf.preview_rows+(sf.preview_rows===20?' ✓':' ✗ (expected 20)'));
+   if(ss&&!ss.error)log('sample signals → '+sampleReport(ss));
+   if(sl&&!sl.error)log('sample leads → '+sampleReport(sl))}catch(e){log('sample check failed: '+bridgeErr(e.message))}}
  catch(e){log('PUSH FAIL: '+e.message)}finally{$('pushSheets').disabled=false}};
 $('checkSheets').onclick=()=>{if(!bridge())return log('set bridge URL first');checkCounts()};
 $('addBuyer').onclick=async()=>{const em=$('bEmail').value.trim(),key=$('cSecret').value;
