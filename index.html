@@ -155,7 +155,21 @@ const isSelf=r=>str(r['Brand Signal']).includes('Self-Promotion');
 const isClean=r=>{const s=str(r['Commercial Signal Status']||r['Brand Signal']);return s.includes('Clean')||s==='None (Clean Video)'||r['Primary Signal Type']==='unsponsored'};
 const isMon=r=>str(r['Commercial Signal Status']).includes('Monetized')||r['Primary Signal Type']==='sponsored_video';
 /* free-sample mix (first 20 pushed rows): spread categories, types and sizes across the sample */
-const sigTypeOf=r=>{const t=str(r['Primary Signal Type']).toLowerCase();if(t.includes('unsponsor')||t.includes('non-sponsor')||t.includes('non sponsor'))return 'clean';if(t.includes('sponsor')||isMon(r))return 'sponsored';if(t.includes('affiliate'))return 'affiliate';if(isClean(r))return 'clean';return 'unlabelled'};
+/* Engine signal vocabulary -> sample bucket. Exact token first: a substring
+   test is unsafe because "unsponsored".indexOf("sponsor") === 2, which would
+   put every clean video in the sponsored quota. ad_read and
+   unverified_commercial were previously uncounted entirely. */
+const SIG_MAP={sponsored_video:'sponsored',ad_read:'sponsored',affiliate:'affiliate',unsponsored:'clean',donation:'donation',unverified_commercial:'unverified'};
+const sigTypeOf=r=>{const t=str(r['Primary Signal Type']).trim().toLowerCase();
+ if(SIG_MAP[t])return SIG_MAP[t];
+ if(t.includes('unsponsor')||t.includes('non-sponsor')||t.includes('non sponsor'))return 'clean';
+ if(t.includes('none (clean'))return 'clean';
+ if(t.includes('unverified'))return 'unverified';
+ if(t.includes('sponsor')||isMon(r))return 'sponsored';
+ if(t.includes('affiliate'))return 'affiliate';
+ if(t.includes('donation'))return 'donation';
+ if(isClean(r))return 'clean';
+ return 'unlabelled'};
 const hasFlag=r=>/review|flag/i.test(Object.keys(r).filter(k=>k.charAt(0)!=='_').map(k=>k+'='+r[k]).join(' '));
 function mixSample(entries,sizeOf){const n=20,out=[],catCount={},typeCount={},bands=[0,0,0],picked=new Set();
  const es=entries.filter(e=>e&&e.r);
